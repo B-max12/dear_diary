@@ -1,0 +1,440 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/localization/app_localizations.dart';
+import '../../../core/routing/route_names.dart';
+import '../../../core/theme/app_gif_icons.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../providers/customization_providers.dart';
+import '../../providers/session_provider.dart';
+
+import '../../providers/theme_providers.dart';
+import '../../widgets/user_avatar.dart';
+import '../../widgets/vintage_theme_selector.dart';
+
+class SettingsScreen extends ConsumerWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionProvider);
+    final themeMode = ref.watch(themeModeProvider);
+    final custom = ref.watch(appCustomizationsProvider);
+    final langOption = AppLocalizations.optionFor(custom.localeCode);
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      appBar: AppBar(title: Text(AppLocalizations.tr(custom.localeCode, 'settings'))),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            // ── General (StoryPad Hub) ───────────────────────────
+            Text(
+              AppLocalizations.tr(custom.localeCode, 'general'),
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Card(
+              margin: EdgeInsets.zero,
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const AnimatedGifIcon(
+                      AppGifIcons.customizations,
+                      size: 28,
+                      fallbackIcon: Icons.palette_outlined,
+                    ),
+                    title: Text(AppLocalizations.tr(custom.localeCode, 'customizations')),
+                    subtitle: const Text(
+                      'Theme, color seed, app icon, fonts, day colors, shortcuts',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push(RouteNames.customizations),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const AnimatedGifIcon(
+                      AppGifIcons.dataBackup,
+                      size: 28,
+                      fallbackIcon: Icons.cloud_done_outlined,
+                    ),
+                    title: Text(AppLocalizations.tr(custom.localeCode, 'data_backup')),
+                    subtitle: const Text(
+                      'Google Drive snapshots, media upload policy, export & vault',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push(RouteNames.dataBackup),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const AnimatedGifIcon(
+                      AppGifIcons.storageManagement,
+                      size: 28,
+                      fallbackIcon: Icons.sd_storage_outlined,
+                    ),
+                    title: Text(AppLocalizations.tr(custom.localeCode, 'storage_management')),
+                    subtitle: const Text('Local media, cache & Google Drive quota'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push(RouteNames.storageManagement),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const AnimatedGifIcon(
+                      AppGifIcons.language,
+                      size: 28,
+                      fallbackIcon: Icons.translate_rounded,
+                    ),
+                    title: Text(AppLocalizations.tr(custom.localeCode, 'language')),
+                    subtitle: Text('${langOption.nativeName} (${langOption.englishName})'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push(RouteNames.languagePicker),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const AnimatedGifIcon(
+                      AppGifIcons.reminder,
+                      size: 28,
+                      fallbackIcon: Icons.notifications_active_outlined,
+                    ),
+                    title: Text(AppLocalizations.tr(custom.localeCode, 'reminders')),
+                    subtitle: const Text('Daily writing, On This Day & Gratitude Jar'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push(RouteNames.reminders),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 32),
+
+            // ── Account ──────────────────────────────────────────
+            Text('My journal', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: session.when(
+                  data: (user) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          UserAvatar(
+                            user: user,
+                            radius: 20,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  user?.displayName ?? 'My journal',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodyLarge?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Stored on this device',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () => context.push(RouteNames.profile),
+                            icon: const Icon(Icons.badge_outlined, size: 18),
+                            label: const Text('Profile'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  loading: () => const Text('Loading…'),
+                  error: (_, __) => const Text('My journal'),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            const SizedBox(height: 32),
+
+            // ── Appearance ───────────────────────────────────────
+            Text('Appearance', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const VintageThemeSelector(),
+                    const Divider(height: 36),
+                    Text('Theme Mode', style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Choose between light paper, dark parchment, or follow your system settings.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 14),
+                    SegmentedButton<ThemeMode>(
+                      style: const ButtonStyle(
+                        visualDensity: VisualDensity.compact,
+                        padding: WidgetStatePropertyAll(
+                          EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                        ),
+                      ),
+                      segments: const [
+                        ButtonSegment(
+                          value: ThemeMode.light,
+                          label: Text('Light', softWrap: false, maxLines: 1),
+                          icon: Icon(Icons.light_mode_outlined),
+                        ),
+                        ButtonSegment(
+                          value: ThemeMode.dark,
+                          label: Text('Dark', softWrap: false, maxLines: 1),
+                          icon: Icon(Icons.dark_mode_outlined),
+                        ),
+                        ButtonSegment(
+                          value: ThemeMode.system,
+                          label: Text('System', softWrap: false, maxLines: 1),
+                          icon: Icon(Icons.brightness_auto_outlined),
+                        ),
+                      ],
+                      selected: {themeMode},
+                      onSelectionChanged: (newSelection) {
+                        ref.read(themeModeProvider.notifier).setThemeMode(newSelection.first);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 32),
+
+            // ── Journal ───────────────────────────────────────────
+            Text('Journal', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Card(
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                leading: const Icon(Icons.category_outlined),
+                title: const Text('Categories & Moods'),
+                subtitle: const Text('Manage your custom categories and moods'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push(RouteNames.categories),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                leading: const Icon(Icons.auto_awesome_outlined),
+                title: const Text('AI Assistant'),
+                subtitle: const Text('Configure your AI provider & API keys'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push(RouteNames.aiSettings),
+              ),
+            ),
+
+            const SizedBox(height: 12),
+            Card(
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('Recently Deleted'),
+                subtitle: const Text('Restore or permanently delete entries'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push(RouteNames.trash),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                leading: const Icon(Icons.file_download_outlined),
+                title: const Text('Export Diary'),
+                subtitle: const Text('PDF, Markdown, TXT, JSON'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push(RouteNames.export),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                leading: const Icon(Icons.lock_outline),
+                title: const Text('Security & Privacy'),
+                subtitle: const Text('App Lock PIN and privacy settings'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push(RouteNames.securitySettings),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                leading: const Icon(Icons.help_outline_rounded),
+                title: const Text('Features Guide'),
+                subtitle: const Text('Detailed guide to all icons, features, and tools'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push(RouteNames.featuresGuide),
+              ),
+            ),
+
+            const SizedBox(height: 32),
+
+            // ── Developer & Support (Req 6) ──────────────────────
+            Text('About Developer & Support', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(Icons.code_rounded, color: theme.colorScheme.primary),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Aur Labs and Solutions',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Founder: Awab Ur Rehman',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: theme.colorScheme.primary,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Crafted with privacy, heart and care',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    const Divider(height: 1),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Supporting Email & Bug Reporting:',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    InkWell(
+                      onTap: () async {
+                        final uri = Uri.parse(
+                          'mailto:awabbhammad8@gmail.com?subject=Dear%20Diary%20Support%20%2F%20Bug%20Report',
+                        );
+                        if (await canLaunchUrl(uri)) {
+                          await launchUrl(uri);
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            Icon(Icons.email_outlined, size: 18, color: theme.colorScheme.primary),
+                            const SizedBox(width: 8),
+                            Text(
+                              'awabbhammad8@gmail.com',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.primary,
+                                decoration: TextDecoration.underline,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.tonalIcon(
+                        onPressed: () async {
+                          final uri = Uri.parse('https://aurlabs.online/');
+                          if (await canLaunchUrl(uri)) {
+                            await launchUrl(uri, mode: LaunchMode.externalApplication);
+                          }
+                        },
+                        icon: const Icon(Icons.language_rounded, size: 18),
+                        label: const Text('Download More Software from AUR LABs'),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.5)),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(Icons.bug_report_outlined, size: 18, color: theme.colorScheme.secondary),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Agar aap ko koi bug ya masla nazar aaye to us ki report karein. Mumkin ho to maslay ka screenshot attach karke email ke zariye bhejein.',
+                              style: theme.textTheme.bodySmall?.copyWith(height: 1.4),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'If you find Dear Diary meaningful, consider supporting future development and maintenance.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,103 @@
+name: dear_diary
+description: "Dear Diary — Your Vintage Journal. A private, offline-first personal diary."
+publish_to: "none"
+version: 6.0.0+6
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # State management
+  flutter_riverpod: ^3.4.2
+
+  # Routing
+  go_router: ^18.0.0
+
+  # Local database (offline-first)
+  drift: ^2.20.3
+  drift_flutter: ^0.3.1
+  sqlite3_flutter_libs: ^0.6.0+eol
+
+  # Authenticated local vault exports
+  pointycastle: ^4.0.0
+
+  # Environment configuration (secrets never hard-coded)
+  flutter_dotenv: ^6.0.1
+
+  # Network reachability for the sync engine
+  connectivity_plus: ^6.0.5
+  # Deterministic (name-based) UUIDs for default categories/moods
+  crypto: ^3.0.3
+  flutter_quill: ^11.5.1
+  # Per-device notebook appearance settings (paper/ink/size)
+  shared_preferences: ^2.3.2
+
+  # Photo picking (gallery / camera)
+  image_picker: ^1.1.2
+
+  # Pure-Dart image compression + thumbnails (all platforms)
+  image: ^4.2.0
+
+  # App documents directory for local media files
+  path_provider: ^2.1.4
+
+  # Microphone recording (pause/resume supported)
+  record: ^5.1.2
+
+  # Audio playback (play / pause / seek / streams)
+  just_audio: ^0.9.40
+
+  # HTTP client for AI provider API calls
+  http: ^1.2.0
+
+  # PDF export (spec §44: PDF format)
+  pdf: ^3.10.8
+  flutter_secure_storage: ^11.1.0
+  file_picker: ^12.3.0
+  local_auth: ^3.0.2
+  url_launcher: ^6.3.2
+  share_plus: ^13.3.0
+  flutter_local_notifications: ^22.3.1
+  timezone: ^0.11.1
+  open_filex: ^4.7.0
+  google_sign_in: ^7.2.0
+  googleapis: ^17.0.0
+  googleapis_auth: ^2.3.4
+  extension_google_sign_in_as_googleapis_auth: ^3.0.0
+  geolocator: ^14.1.1
+  flutter_tts: ^4.2.5
+  permission_handler: ^13.0.2
+  google_maps_flutter: ^2.10.0
+
+dependency_overrides:
+  record_linux: ^2.1.1
+  record_platform_interface: ^2.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+  # Code generation for Drift
+  build_runner: ^2.4.13
+  drift_dev: ^2.20.3
+
+  # NEW: direct import in migration tests (already in the dependency tree)
+  sqlite3: ^3.0.0
+  riverpod: ^3.4.2
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+    - assets/sounds/
+    - assets/papers/
+    - assets/emoji-64/
+    - assets/custom_icons/
+    - assets/app_icons/
+    - icons/

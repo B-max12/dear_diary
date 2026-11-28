@@ -1,0 +1,501 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/utils/app_uuid.dart';
+import '../../core/utils/date_iso.dart';
+import '../../domain/entities/voice_entry_extra.dart';
+import '../../presentation/providers/security_providers.dart';
+import '../../presentation/screens/analysis/analysis_screen.dart';
+import '../../presentation/screens/analysis/diary_wrapped_screen.dart';
+import '../../presentation/screens/analysis/insights_hub_screen.dart';
+import '../../presentation/screens/analysis/life_correlator_screen.dart';
+import '../../presentation/screens/analysis/mood_intelligence_screen.dart';
+import '../../presentation/screens/map/footsteps_map_screen.dart';
+import '../../presentation/screens/map/world_map_screen.dart';
+// Google feature screens kept for future use
+// import '../../presentation/screens/calendar/google_calendar_sync_screen.dart';
+// import '../../presentation/screens/settings/gmail_digest_screen.dart';
+import '../../presentation/screens/audio/audio_library_screen.dart';
+import '../../presentation/screens/audio/voice_journal_screen.dart';
+import '../../presentation/screens/calendar/calendar_screen.dart';
+import '../../presentation/screens/categories/category_manager_screen.dart';
+import '../../presentation/screens/chat/chat_screen.dart';
+import '../../presentation/screens/analysis/sunday_summary_screen.dart';
+import '../../presentation/screens/conflict_resolution_screen.dart';
+import '../../presentation/screens/contacts/contacts_screen.dart';
+import '../../presentation/screens/diary/diary_list_screen.dart';
+import '../../presentation/screens/diary/entry_editor_screen.dart';
+import '../../presentation/screens/dreams/dream_journal_screen.dart';
+import '../../presentation/screens/export/export_screen.dart';
+import '../../presentation/screens/gratitude/gratitude_jar_screen.dart';
+import '../../presentation/screens/relationships/relationship_directory_screen.dart';
+import '../../presentation/screens/home/home_shell.dart';
+import '../../presentation/screens/home/nav_items.dart';
+import '../../presentation/screens/guide/features_guide_screen.dart';
+import '../../presentation/screens/letters/letter_editor_screen.dart';
+import '../../presentation/screens/letters/letter_list_screen.dart';
+import '../../presentation/screens/letters/time_capsule_editor_screen.dart';
+import '../../presentation/screens/letters/time_capsule_list_screen.dart';
+import '../../presentation/screens/photos/photo_album_screen.dart';
+import '../../presentation/screens/profile/profile_screen.dart';
+import '../../presentation/screens/reflection/reflection_history_screen.dart';
+import '../../presentation/screens/reflection/reflection_screen.dart';
+import '../../presentation/screens/reminders/reminders_screen.dart';
+import '../../presentation/screens/routine/daily_rituals_screen.dart';
+import '../../presentation/screens/routine/routine_screen.dart';
+import '../../presentation/screens/search/search_screen.dart';
+import '../../presentation/screens/security/e2ee_backup_screen.dart';
+import '../../presentation/screens/security/lock_screen.dart';
+import '../../presentation/screens/security/security_settings_screen.dart';
+import '../../presentation/screens/settings/ai_settings_screen.dart';
+import '../../presentation/screens/settings/customizations_screen.dart';
+import '../../presentation/screens/templates/templates_screen.dart';
+import '../../presentation/screens/settings/data_backup_screen.dart';
+import '../../presentation/screens/settings/language_picker_screen.dart';
+import '../../presentation/screens/settings/settings_screen.dart';
+import '../../presentation/screens/settings/storage_management_screen.dart';
+import '../../presentation/screens/splash/splash_screen.dart';
+import '../../presentation/screens/statistics/statistics_screen.dart';
+import '../../presentation/screens/today/today_screen.dart';
+import '../../presentation/screens/trash/trash_screen.dart';
+import '../../presentation/screens/vault/bank_vault_screen.dart';
+import '../../presentation/screens/videos/video_library_screen.dart';
+import '../../presentation/screens/analysis/emotion_arc_screen.dart';
+import '../../presentation/screens/analysis/time_mirror_screen.dart';
+import '../../presentation/screens/search/archival_timeline_screen.dart';
+import '../../presentation/screens/workshop/wax_seal_carver_screen.dart';
+import '../../presentation/widgets/placeholder_screen.dart';
+import 'route_names.dart';
+
+class _RouterRefreshNotifier extends ChangeNotifier {
+  void refresh() => notifyListeners();
+}
+
+/// Single source of truth for navigation.
+final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((ref) {
+  // Triggers GoRouter redirect re-evaluation when session changes.
+  final refreshNotifier = _RouterRefreshNotifier();
+  ref.onDispose(refreshNotifier.dispose);
+
+  ref.listen<bool>(appLockStateProvider, (_, __) {
+    refreshNotifier.refresh();
+  });
+  return GoRouter(
+    initialLocation: RouteNames.splash,
+    refreshListenable: refreshNotifier,
+    redirect: (context, state) => evaluateRedirect(
+      state.matchedLocation,
+      isLocked: ref.read(appLockStateProvider),
+    ),
+    routes: [
+      GoRoute(
+        path: RouteNames.lock,
+        pageBuilder: (context, state) =>
+            _fadePage(state: state, child: const LockScreen()),
+      ),
+      GoRoute(
+        path: RouteNames.splash,
+        pageBuilder: (context, state) =>
+            _fadePage(state: state, child: const SplashScreen()),
+      ),
+      // ── Main app shell ───────────────────────────────────────
+      ShellRoute(
+        builder: (context, state, child) => HomeShell(child: child),
+        routes: [
+          for (final item in allNavItems)
+            GoRoute(
+              path: item.route,
+              pageBuilder: (context, state) => _fadePage(
+                state: state,
+                child: _screenFor(item.route, item.label),
+              ),
+            ),
+          // Diary sub-routes (inside the shell → sidebar/bottom nav kept).
+          GoRoute(
+            path: RouteNames.diaryNew,
+            pageBuilder: (context, state) {
+              final dateParam = state.uri.queryParameters['date'];
+              final extra = state.extra is VoiceEntryExtra
+                  ? state.extra as VoiceEntryExtra
+                  : null;
+              final catParam = state.uri.queryParameters['category'];
+              final moodParam = state.uri.queryParameters['mood'];
+              final categoryId = AppUuid.isValid(catParam) ? catParam : extra?.categoryId;
+              final moodId = AppUuid.isValid(moodParam) ? moodParam : extra?.moodId;
+              final categoryHint = !AppUuid.isValid(catParam) ? (catParam ?? extra?.categoryNameHint) : extra?.categoryNameHint;
+              final moodHint = !AppUuid.isValid(moodParam) ? (moodParam ?? extra?.moodNameHint) : extra?.moodNameHint;
+
+              return _fadePage(
+                state: state,
+                child: EntryEditorScreen(
+                  initialDate:
+                      dateParam != null ? DateIso.parse(dateParam) : null,
+                  initialCategoryId: categoryId,
+                  initialCategoryNameHint: categoryHint,
+                  initialMoodId: moodId,
+                  initialMoodNameHint: moodHint,
+                  initialTitle: extra?.title ?? state.uri.queryParameters['title'],
+                  initialContent: extra?.content ?? state.uri.queryParameters['content'],
+                  initialAudioPath: extra?.audioPath,
+                ),
+              );
+            },
+          ),
+          GoRoute(
+            path: RouteNames.diaryEntry,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: EntryEditorScreen(
+                entryId: state.pathParameters['id'],
+                focusMediaId: state.uri.queryParameters['focusMedia'],
+              ),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.categories,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const CategoryManagerScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.search,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const SearchScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.reflectionHistory,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const ReflectionHistoryScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.letterEditor,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: LetterEditorScreen(
+                letterId: state.uri.queryParameters['id'],
+              ),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.aiSettings,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const AISettingsScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.analysis,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const AnalysisScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.moodIntelligence,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const MoodIntelligenceScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.trash,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const TrashScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.export,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const ExportScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.gratitude,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const GratitudeJarScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.dreams,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const DreamJournalScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.voiceJournal,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const VoiceJournalScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.conflicts,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const ConflictResolutionScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.securitySettings,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const SecuritySettingsScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.profile,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const ProfileScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.featuresGuide,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const FeaturesGuideScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.relationships,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const RelationshipDirectoryScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.sundaySummary,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const SundaySummaryScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.e2eeBackup,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const E2EEBackupScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.timeCapsules,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const TimeCapsuleListScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.timeCapsuleWrite,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const TimeCapsuleEditorScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.footsteps,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const FootstepsMapScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.locationPicker,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const FootstepsMapScreen(isPicker: true),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.wrapped,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const DiaryWrappedScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.lifeCorrelator,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const LifeCorrelatorScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.waxSealWorkshop,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const WaxSealCarverScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.emotionArc,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const EmotionArcScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.timeMirror,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const TimeMirrorScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.archivalTimeline,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const ArchivalTimelineScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.worldMap,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const WorldMapScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.customizations,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const CustomizationsScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.dataBackup,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const DataBackupScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.storageManagement,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const StorageManagementScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.languagePicker,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const LanguagePickerScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.templates,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const TemplatesScreen(),
+            ),
+          ),
+          // Google routes hidden from UI (kept for future use)
+          // GoRoute(
+          //   path: RouteNames.googleCalendarSync,
+          //   pageBuilder: (context, state) => _fadePage(
+          //     state: state,
+          //     child: const GoogleCalendarSyncScreen(),
+          //   ),
+          // ),
+          // GoRoute(
+          //   path: RouteNames.gmailDigest,
+          //   pageBuilder: (context, state) => _fadePage(
+          //     state: state,
+          //     child: const GmailDigestScreen(),
+          //   ),
+          // ),
+        ],
+      ),
+    ],
+  );
+});
+
+Widget _screenFor(String route, String fallbackLabel) {
+  return switch (route) {
+    RouteNames.today => const TodayScreen(),
+    RouteNames.calendar => const CalendarScreen(),
+    RouteNames.diary => const DiaryListScreen(),
+    RouteNames.photos => const PhotoAlbumScreen(),
+    RouteNames.audio => const AudioLibraryScreen(),
+    RouteNames.videos => const VideoLibraryScreen(),
+    RouteNames.statistics => const StatisticsScreen(),
+    RouteNames.routine => const RoutineScreen(),
+    RouteNames.reflection => const ReflectionScreen(),
+    RouteNames.letters => const LetterListScreen(),
+    RouteNames.ai => const ChatScreen(),
+    RouteNames.contacts => const ContactsScreen(),
+    RouteNames.reminders => const RemindersScreen(),
+    RouteNames.bankVault => const BankVaultScreen(),
+    RouteNames.featuresGuide => const FeaturesGuideScreen(),
+    RouteNames.settings => const SettingsScreen(),
+    RouteNames.moodIntelligence => const MoodIntelligenceScreen(),
+    RouteNames.gratitude => const GratitudeJarScreen(),
+    RouteNames.dreams => const DreamJournalScreen(),
+    RouteNames.voiceJournal => const VoiceJournalScreen(),
+    RouteNames.relationships => const RelationshipDirectoryScreen(),
+    RouteNames.sundaySummary => const SundaySummaryScreen(),
+    RouteNames.insightsHub => const InsightsHubScreen(),
+    RouteNames.dailyRituals => const DailyRitualsScreen(),
+    RouteNames.e2eeBackup => const E2EEBackupScreen(),
+    RouteNames.timeCapsules => const TimeCapsuleListScreen(),
+    RouteNames.footsteps => const WorldMapScreen(),
+    RouteNames.locationPicker => const FootstepsMapScreen(isPicker: true),
+    RouteNames.worldMap => const WorldMapScreen(),
+    // RouteNames.googleCalendarSync => const GoogleCalendarSyncScreen(),
+    // RouteNames.gmailDigest => const GmailDigestScreen(),
+    RouteNames.wrapped => const DiaryWrappedScreen(),
+    RouteNames.lifeCorrelator => const LifeCorrelatorScreen(),
+    RouteNames.waxSealWorkshop => const WaxSealCarverScreen(),
+    RouteNames.emotionArc => const EmotionArcScreen(),
+    RouteNames.timeMirror => const TimeMirrorScreen(),
+    RouteNames.archivalTimeline => const ArchivalTimelineScreen(),
+    _ => PlaceholderScreen(title: fallbackLabel),
+  };
+}
+
+/// Pure function — testable in isolation.
+String? evaluateRedirect(String location, {required bool isLocked}) {
+  if (location == RouteNames.splash) return null;
+  if (isLocked && location != RouteNames.lock) return RouteNames.lock;
+  if (!isLocked && location == RouteNames.lock) return RouteNames.today;
+  return null;
+}
+
+CustomTransitionPage<void> _fadePage({
+  required GoRouterState state,
+  required Widget child,
+}) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: const Duration(milliseconds: 200),
+    reverseTransitionDuration: const Duration(milliseconds: 160),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      final curvedAnimation = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return FadeTransition(
+        opacity: curvedAnimation,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0.015, 0),
+            end: Offset.zero,
+          ).animate(curvedAnimation),
+          child: child,
+        ),
+      );
+    },
+  );
+}

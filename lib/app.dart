@@ -1,0 +1,137 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_quill/flutter_quill.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'core/localization/app_localizations.dart';
+import 'core/routing/app_router.dart';
+import 'core/theme/app_theme.dart';
+import 'presentation/providers/customization_providers.dart';
+import 'presentation/providers/security_providers.dart';
+import 'presentation/widgets/lock_embed.dart';
+import 'presentation/widgets/video_embed.dart';
+import 'services/security/app_lock_service.dart';
+
+import 'presentation/providers/theme_providers.dart';
+
+/// Root widget of Dear Diary — with lifecycle observer that re-locks on resume (spec §71, Task 26).
+class DearDiaryApp extends ConsumerStatefulWidget {
+  const DearDiaryApp({super.key});
+
+  @override
+  ConsumerState<DearDiaryApp> createState() => _DearDiaryAppState();
+}
+
+class _DearDiaryAppState extends ConsumerState<DearDiaryApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _checkInitialLock();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> _checkInitialLock() async {
+    final enabled = await AppLockService.isEnabled();
+    if (enabled && mounted) {
+      ref.read(appLockStateProvider.notifier).state = true;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      if (AppLockService.cachedIsEnabled && !AppLockService.isBypassActive) {
+        ref.read(appLockStateProvider.notifier).state = true;
+      }
+      InlineLockChip.clearSession();
+      clearVideoSession();
+    }
+
+  }
+
+  ThemeData _applyCustomizations(
+    ThemeData base,
+    Color? seedColor,
+    String? fontFamily,
+    Brightness brightness,
+  ) {
+    var themed = base;
+    if (seedColor != null) {
+      final seeded = ColorScheme.fromSeed(
+        seedColor: seedColor,
+        brightness: brightness,
+      );
+      themed = themed.copyWith(
+        colorScheme: seeded,
+        primaryColor: seeded.primary,
+      );
+    }
+    if (fontFamily != null) {
+      themed = themed.copyWith(
+        textTheme: themed.textTheme.apply(fontFamily: fontFamily),
+        primaryTextTheme: themed.primaryTextTheme.apply(fontFamily: fontFamily),
+      );
+    }
+    return themed;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final router = ref.watch(appRouterProvider);
+    final themeMode = ref.watch(themeModeProvider);
+    final vintageTheme = ref.watch(vintageThemeProvider);
+    final custom = ref.watch(appCustomizationsProvider);
+
+    final lightTheme = _applyCustomizations(
+      AppTheme.light(vintageTheme),
+      custom.colorSeed,
+      custom.fontFamily.fontFamily,
+      Brightness.light,
+    );
+    final darkTheme = _applyCustomizations(
+      AppTheme.dark(vintageTheme),
+      custom.colorSeed,
+      custom.fontFamily.fontFamily,
+      Brightness.dark,
+    );
+
+    return MaterialApp.router(
+      title: custom.effectiveAppName,
+      debugShowCheckedModeBanner: false,
+      theme: lightTheme,
+      darkTheme: darkTheme,
+      themeMode: themeMode,
+      routerConfig: router,
+      scrollBehavior: const MaterialScrollBehavior().copyWith(
+        scrollbars: true,
+      ),
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        return Directionality(
+          textDirection: AppLocalizations.directionFor(custom.localeCode),
+          child: MediaQuery(
+            data: media.copyWith(
+              textScaler: TextScaler.linear(custom.fontScale.factor),
+            ),
+            child: child ?? const SizedBox.shrink(),
+          ),
+        );
+      },
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        FlutterQuillLocalizations.delegate,
+      ],
+      locale: Locale(AppLocalizations.optionFor(custom.localeCode).code),
+      supportedLocales: AppLocalizations.supportedLanguages.map((l) => Locale(l.code)),
+    );
+  }
+}

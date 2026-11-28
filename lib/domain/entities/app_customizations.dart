@@ -1,0 +1,318 @@
+import 'package:flutter/material.dart';
+
+enum AppFontScale {
+  small('Small', 0.90),
+  medium('Medium', 1.00),
+  large('Large', 1.12),
+  extraLarge('Extra Large', 1.24);
+
+  const AppFontScale(this.label, this.factor);
+  final String label;
+  final double factor;
+}
+
+enum AppFontFamilyOption {
+  serif('Classic Serif', 'serif'),
+  sans('Clean Sans', null),
+  mono('Typewriter Mono', 'monospace'),
+  cursive('Handwritten Script', 'cursive');
+
+  const AppFontFamilyOption(this.label, this.fontFamily);
+  final String label;
+  final String? fontFamily;
+}
+
+enum AppFontWeightOption {
+  light('Light (300)', FontWeight.w300),
+  regular('Regular (400)', FontWeight.w400),
+  medium('Medium (500)', FontWeight.w500),
+  semiBold('Semi-Bold (600)', FontWeight.w600);
+
+  const AppFontWeightOption(this.label, this.weight);
+  final String label;
+  final FontWeight weight;
+}
+
+enum AppIconStyle {
+  classic('Classic Leather', '📔', Color(0xFF7B4A2E)),
+  botanical('Botanical Sage', '🌿', Color(0xFF3E7B52)),
+  midnight('Midnight Ink', '🌙', Color(0xFF2E3B6E)),
+  golden('Aurelia Gold', '✨', Color(0xFFC58B2B)),
+  custom01('Custom Icon 1', '🎨', Color(0xFF8C5328), 'assets/app_icons/icon_01.png'),
+  custom02('Custom Icon 2', '🎨', Color(0xFF6B4C35), 'assets/app_icons/icon_02.png'),
+  custom03('Custom Icon 3', '🎨', Color(0xFF5A3E2B), 'assets/app_icons/icon_03.png'),
+  custom04('Custom Icon 4', '🎨', Color(0xFF7A5230), 'assets/app_icons/icon_04.png'),
+  custom05('Custom Icon 5', '🎨', Color(0xFF3E6B52), 'assets/app_icons/icon_05.png'),
+  custom06('Custom Icon 6', '🎨', Color(0xFF2D5A47), 'assets/app_icons/icon_06.png'),
+  custom07('Custom Icon 7', '🎨', Color(0xFF4A7B63), 'assets/app_icons/icon_07.png'),
+  custom08('Custom Icon 8', '🎨', Color(0xFF2E5266), 'assets/app_icons/icon_08.png'),
+  custom09('Custom Icon 9', '🎨', Color(0xFF3B4D7A), 'assets/app_icons/icon_09.png'),
+  custom10('Custom Icon 10', '🎨', Color(0xFF4C3B7A), 'assets/app_icons/icon_10.png'),
+  custom11('Custom Icon 11', '🎨', Color(0xFF6A3E7A), 'assets/app_icons/icon_11.png'),
+  custom12('Custom Icon 12', '🎨', Color(0xFF8C3B5A), 'assets/app_icons/icon_12.png'),
+  custom13('Custom Icon 13', '🎨', Color(0xFFA64B3A), 'assets/app_icons/icon_13.png'),
+  custom14('Custom Icon 14', '🎨', Color(0xFFB87333), 'assets/app_icons/icon_14.png'),
+  custom15('Custom Icon 15', '🎨', Color(0xFFC59B2B), 'assets/app_icons/icon_15.png');
+
+  const AppIconStyle(this.label, this.emoji, this.accentColor, [this.previewAsset]);
+  final String label;
+  final String emoji;
+  final Color accentColor;
+  final String? previewAsset;
+}
+
+enum MediaSyncPolicy {
+  wifiOnly('Wi-Fi Only', 'Upload photos, audio & docs only on Wi-Fi'),
+  wifiAndMobile('Wi-Fi & Mobile Data', 'Sync all media over any connection'),
+  textOnly('Text-Only Backup', 'Skip media uploads to save Drive quota');
+
+  const MediaSyncPolicy(this.label, this.description);
+  final String label;
+  final String description;
+}
+
+enum AssetCompressionPreset {
+  original('Original (100%)', 100),
+  high('High (85%)', 85),
+  balanced('Balanced (70%)', 70),
+  compact('Compact (50%)', 50);
+
+  const AssetCompressionPreset(this.label, this.quality);
+  final String label;
+  final int quality;
+}
+
+enum HomeQuickShortcut {
+  gratitudeJar('gratitude_jar', 'Gratitude Jar', 'assets/custom_icons/jar.png', Color(0xFFE5A93C)),
+  timeCapsules('time_capsules', 'Time Capsules', 'assets/custom_icons/letter.png', Color(0xFFD97757)),
+  aiInsights('ai_insights', 'AI Insights', 'assets/custom_icons/dawn_ai.png', Color(0xFF9C6B3C)),
+  visitedMap('visited_map', 'Visited Places Map', 'assets/custom_icons/location.png', Color(0xFF4CA96E)),
+  voiceJournal('voice_journal', 'Voice Journal', 'assets/custom_icons/music.png', Color(0xFF5B7DB1)),
+  waxSeal('wax_seal', 'Wax Seal Carver', 'assets/custom_icons/campfire.png', Color(0xFFA8383B)),
+  relaxSounds('relax_sounds', 'Relaxing Sounds', 'assets/custom_icons/music_box.png', Color(0xFF6B8E78));
+
+  const HomeQuickShortcut(this.id, this.label, this.iconAsset, this.accentColor);
+  final String id;
+  final String label;
+  final String iconAsset;
+  final Color accentColor;
+
+  static const List<String> defaultIds = [
+    'gratitude_jar',
+    'time_capsules',
+    'ai_insights',
+    'visited_map',
+  ];
+}
+
+class AppCustomizations {
+  const AppCustomizations({
+    this.colorSeedValue,
+    this.appIcon = AppIconStyle.classic,
+    this.customAppName = 'Dear Diary',
+    this.fontScale = AppFontScale.medium,
+    this.fontFamily = AppFontFamilyOption.serif,
+    this.fontWeight = AppFontWeightOption.regular,
+    this.dayColors = defaultDayColors,
+    this.listShowTime = true,
+    this.listShowWordCount = true,
+    this.listShowMood = true,
+    this.listShowCategory = true,
+    this.listPreviewLines = 2,
+    this.homeShortcuts = HomeQuickShortcut.defaultIds,
+    this.mediaSyncPolicy = MediaSyncPolicy.wifiOnly,
+    this.compression = AssetCompressionPreset.high,
+    this.localeCode = 'en',
+  });
+
+  final int? colorSeedValue;
+  final AppIconStyle appIcon;
+  final String customAppName;
+  final AppFontScale fontScale;
+  final AppFontFamilyOption fontFamily;
+  final AppFontWeightOption fontWeight;
+  final Map<int, int> dayColors;
+  final bool listShowTime;
+  final bool listShowWordCount;
+  final bool listShowMood;
+  final bool listShowCategory;
+  final int listPreviewLines;
+  final List<String> homeShortcuts;
+  final MediaSyncPolicy mediaSyncPolicy;
+  final AssetCompressionPreset compression;
+  final String localeCode;
+
+  static const List<int> colorSeedPalette = [
+    0xFF8B5E3C, // Warm Leather (Default)
+    0xFF4F6D7A, // Slate Blue
+    0xFF3E7B52, // Botanical Sage
+    0xFF9C4A3C, // Terracotta Rose
+    0xFF6B4E71, // Royal Plum
+    0xFFC58B2B, // Aurelia Gold
+    0xFF2B6CB0, // Cobalt Ink
+    0xFF0D9488, // Teal Ocean
+    0xFFD97706, // Amber Autumn
+    0xFFBE185D, // Berry Crimson
+    0xFF4338CA, // Indigo Night
+    0xFF475569, // Charcoal Slate
+  ];
+
+  /// StoryPad-inspired 7-weekday color palette (1 = Monday .. 7 = Sunday).
+  static const Map<int, int> defaultDayColors = {
+    1: 0xFFE5A93C, // Mon - Amber
+    2: 0xFFEC4899, // Tue - Rose
+    3: 0xFF22C55E, // Wed - Emerald
+    4: 0xFFF97316, // Thu - Terracotta
+    5: 0xFF3B82F6, // Fri - Sky
+    6: 0xFF8B5CF6, // Sat - Lavender
+    7: 0xFFEF4444, // Sun - Crimson
+  };
+
+  String get effectiveAppName =>
+      customAppName.trim().isEmpty ? 'Dear Diary' : customAppName.trim();
+
+  Color? get colorSeed =>
+      colorSeedValue != null ? Color(colorSeedValue!) : null;
+
+  Color dayColorFor(DateTime date) {
+    final hex = dayColors[date.weekday] ?? defaultDayColors[date.weekday]!;
+    return Color(hex);
+  }
+
+  AppCustomizations copyWith({
+    int? colorSeedValue,
+    bool clearColorSeed = false,
+    AppIconStyle? appIcon,
+    String? customAppName,
+    AppFontScale? fontScale,
+    AppFontFamilyOption? fontFamily,
+    AppFontWeightOption? fontWeight,
+    Map<int, int>? dayColors,
+    bool? listShowTime,
+    bool? listShowWordCount,
+    bool? listShowMood,
+    bool? listShowCategory,
+    int? listPreviewLines,
+    List<String>? homeShortcuts,
+    MediaSyncPolicy? mediaSyncPolicy,
+    AssetCompressionPreset? compression,
+    String? localeCode,
+  }) {
+    return AppCustomizations(
+      colorSeedValue:
+          clearColorSeed ? null : (colorSeedValue ?? this.colorSeedValue),
+      appIcon: appIcon ?? this.appIcon,
+      customAppName: customAppName ?? this.customAppName,
+      fontScale: fontScale ?? this.fontScale,
+      fontFamily: fontFamily ?? this.fontFamily,
+      fontWeight: fontWeight ?? this.fontWeight,
+      dayColors: dayColors ?? this.dayColors,
+      listShowTime: listShowTime ?? this.listShowTime,
+      listShowWordCount: listShowWordCount ?? this.listShowWordCount,
+      listShowMood: listShowMood ?? this.listShowMood,
+      listShowCategory: listShowCategory ?? this.listShowCategory,
+      listPreviewLines: listPreviewLines ?? this.listPreviewLines,
+      homeShortcuts: homeShortcuts ?? this.homeShortcuts,
+      mediaSyncPolicy: mediaSyncPolicy ?? this.mediaSyncPolicy,
+      compression: compression ?? this.compression,
+      localeCode: localeCode ?? this.localeCode,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'colorSeedValue': colorSeedValue,
+        'appIcon': appIcon.name,
+        'customAppName': customAppName,
+        'fontScale': fontScale.name,
+        'fontFamily': fontFamily.name,
+        'fontWeight': fontWeight.name,
+        'dayColors': dayColors.map((k, v) => MapEntry(k.toString(), v)),
+        'listShowTime': listShowTime,
+        'listShowWordCount': listShowWordCount,
+        'listShowMood': listShowMood,
+        'listShowCategory': listShowCategory,
+        'listPreviewLines': listPreviewLines,
+        'homeShortcuts': homeShortcuts,
+        'mediaSyncPolicy': mediaSyncPolicy.name,
+        'compression': compression.name,
+        'localeCode': localeCode,
+      };
+
+  factory AppCustomizations.fromJson(Map<String, dynamic> json) {
+    AppIconStyle icon = AppIconStyle.classic;
+    AppFontScale scale = AppFontScale.medium;
+    AppFontFamilyOption family = AppFontFamilyOption.serif;
+    AppFontWeightOption weight = AppFontWeightOption.regular;
+    MediaSyncPolicy mediaPolicy = MediaSyncPolicy.wifiOnly;
+    AssetCompressionPreset comp = AssetCompressionPreset.high;
+
+    try {
+      if (json['appIcon'] != null) {
+        icon = AppIconStyle.values.byName(json['appIcon'] as String);
+      }
+    } catch (_) {}
+    try {
+      if (json['fontScale'] != null) {
+        scale = AppFontScale.values.byName(json['fontScale'] as String);
+      }
+    } catch (_) {}
+    try {
+      if (json['fontFamily'] != null) {
+        family = AppFontFamilyOption.values.byName(json['fontFamily'] as String);
+      }
+    } catch (_) {}
+    try {
+      if (json['fontWeight'] != null) {
+        weight = AppFontWeightOption.values.byName(json['fontWeight'] as String);
+      }
+    } catch (_) {}
+    try {
+      if (json['mediaSyncPolicy'] != null) {
+        mediaPolicy =
+            MediaSyncPolicy.values.byName(json['mediaSyncPolicy'] as String);
+      }
+    } catch (_) {}
+    try {
+      if (json['compression'] != null) {
+        comp = AssetCompressionPreset.values
+            .byName(json['compression'] as String);
+      }
+    } catch (_) {}
+
+    final parsedDayColors = Map<int, int>.from(defaultDayColors);
+    if (json['dayColors'] is Map) {
+      for (final entry in (json['dayColors'] as Map).entries) {
+        final day = int.tryParse(entry.key.toString());
+        final color = (entry.value as num?)?.toInt();
+        if (day != null && day >= 1 && day <= 7 && color != null) {
+          parsedDayColors[day] = color;
+        }
+      }
+    }
+
+    final rawShortcuts = json['homeShortcuts'];
+    final shortcuts = rawShortcuts is List
+        ? rawShortcuts.map((e) => e.toString()).toList()
+        : HomeQuickShortcut.defaultIds;
+
+    return AppCustomizations(
+      colorSeedValue: (json['colorSeedValue'] as num?)?.toInt(),
+      appIcon: icon,
+      customAppName: (json['customAppName'] as String?) ?? 'Dear Diary',
+      fontScale: scale,
+      fontFamily: family,
+      fontWeight: weight,
+      dayColors: parsedDayColors,
+      listShowTime: (json['listShowTime'] as bool?) ?? true,
+      listShowWordCount: (json['listShowWordCount'] as bool?) ?? true,
+      listShowMood: (json['listShowMood'] as bool?) ?? true,
+      listShowCategory: (json['listShowCategory'] as bool?) ?? true,
+      listPreviewLines: (json['listPreviewLines'] as num?)?.toInt() ?? 2,
+      homeShortcuts: shortcuts,
+      mediaSyncPolicy: mediaPolicy,
+      compression: comp,
+      localeCode: (json['localeCode'] as String?) ?? 'en',
+    );
+  }
+}
+

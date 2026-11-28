@@ -1,0 +1,125 @@
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../domain/entities/app_customizations.dart';
+import '../../services/platform/app_logo_service.dart';
+
+const String _kCustomizationsPrefsKey = 'dear_diary.customizations.v1';
+
+final appCustomizationsProvider =
+    NotifierProvider<AppCustomizationsNotifier, AppCustomizations>(
+  AppCustomizationsNotifier.new,
+);
+
+class AppCustomizationsNotifier extends Notifier<AppCustomizations> {
+  @override
+  AppCustomizations build() {
+    _loadFromPrefs();
+    return const AppCustomizations();
+  }
+
+  Future<void> _loadFromPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_kCustomizationsPrefsKey);
+      if (raw == null || raw.trim().isEmpty) return;
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      state = AppCustomizations.fromJson(decoded);
+    } catch (_) {}
+  }
+
+  Future<void> _save(AppCustomizations next) async {
+    state = next;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kCustomizationsPrefsKey, jsonEncode(next.toJson()));
+    } catch (_) {}
+  }
+
+  Future<void> setColorSeed(int? value) => _save(
+        value == null
+            ? state.copyWith(clearColorSeed: true)
+            : state.copyWith(colorSeedValue: value),
+      );
+
+  Future<void> setAppIcon(AppIconStyle icon) async {
+    await _save(state.copyWith(appIcon: icon));
+    await AppLogoService.instance.setAppIcon(icon);
+  }
+
+  Future<void> setCustomAppName(String name) =>
+      _save(state.copyWith(customAppName: name));
+
+  Future<void> setFontScale(AppFontScale scale) =>
+      _save(state.copyWith(fontScale: scale));
+
+  Future<void> setFontFamily(AppFontFamilyOption family) =>
+      _save(state.copyWith(fontFamily: family));
+
+  Future<void> setFontWeight(AppFontWeightOption weight) =>
+      _save(state.copyWith(fontWeight: weight));
+
+  Future<void> setDayColor(int weekday, int colorValue) {
+    final nextMap = Map<int, int>.from(state.dayColors);
+    nextMap[weekday] = colorValue;
+    return _save(state.copyWith(dayColors: nextMap));
+  }
+
+  Future<void> resetDayColors() =>
+      _save(state.copyWith(dayColors: AppCustomizations.defaultDayColors));
+
+  Future<void> setListStyle({
+    bool? showTime,
+    bool? showWordCount,
+    bool? showMood,
+    bool? showCategory,
+    int? previewLines,
+  }) =>
+      _save(state.copyWith(
+        listShowTime: showTime,
+        listShowWordCount: showWordCount,
+        listShowMood: showMood,
+        listShowCategory: showCategory,
+        listPreviewLines: previewLines,
+      ));
+
+  Future<void> toggleHomeShortcut(String id) {
+    final list = List<String>.from(state.homeShortcuts);
+    if (list.contains(id)) {
+      list.remove(id);
+    } else {
+      list.add(id);
+    }
+    return _save(state.copyWith(homeShortcuts: list));
+  }
+
+  Future<void> setMediaSyncPolicy(MediaSyncPolicy policy) =>
+      _save(state.copyWith(mediaSyncPolicy: policy));
+
+  Future<void> setCompression(AssetCompressionPreset preset) =>
+      _save(state.copyWith(compression: preset));
+
+  Future<void> setLocaleCode(String code) =>
+      _save(state.copyWith(localeCode: code));
+
+  Future<void> resetAppearance() => _save(
+        state.copyWith(
+          clearColorSeed: true,
+          appIcon: AppIconStyle.classic,
+          customAppName: 'Dear Diary',
+          fontScale: AppFontScale.medium,
+          fontFamily: AppFontFamilyOption.serif,
+          fontWeight: AppFontWeightOption.regular,
+          dayColors: AppCustomizations.defaultDayColors,
+          listShowTime: true,
+          listShowWordCount: true,
+          listShowMood: true,
+          listShowCategory: true,
+          listPreviewLines: 2,
+          homeShortcuts: HomeQuickShortcut.defaultIds,
+        ),
+      );
+}
+

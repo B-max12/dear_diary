@@ -1,0 +1,898 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/routing/navigation_extensions.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/date_format.dart';
+import '../../../domain/entities/gratitude_jar.dart';
+import '../../../domain/entities/gratitude_note.dart';
+import '../../providers/gratitude_providers.dart';
+import '../../widgets/app_loading.dart';
+import '../../widgets/gratitude_jar_painter.dart';
+
+/// Screen hosting the interactive 2D/3D Gratitude Jar and micro-add modal.
+class GratitudeJarScreen extends ConsumerStatefulWidget {
+  const GratitudeJarScreen({super.key});
+
+  @override
+  ConsumerState<GratitudeJarScreen> createState() => _GratitudeJarScreenState();
+}
+
+class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
+    with TickerProviderStateMixin {
+  late final AnimationController _animController;
+  late final Animation<double> _jarBounce;
+  late final AnimationController _dropController;
+
+  bool _isDropping = false;
+  int _droppingColorCode = 0xFFE5A93C;
+  String _droppingNotePreview = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _animController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 3),
+    )..repeat(reverse: true);
+    _jarBounce = Tween<double>(begin: -4.0, end: 4.0).animate(
+      CurvedAnimation(parent: _animController, curve: Curves.easeInOut),
+    );
+    _dropController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1850),
+    );
+  }
+
+  @override
+  void dispose() {
+    _animController.dispose();
+    _dropController.dispose();
+    super.dispose();
+  }
+
+  double get _lidOpenProgress {
+    if (!_isDropping) return 0.0;
+    final t = _dropController.value;
+    if (t < 0.22) return 0.0;
+    if (t < 0.45) return ((t - 0.22) / 0.23).clamp(0.0, 1.0);
+    if (t < 0.78) return 1.0;
+    return (1.0 - ((t - 0.78) / 0.22)).clamp(0.0, 1.0);
+  }
+
+  Future<void> _playDropAndSave({
+    required String text,
+    required int colorCode,
+  }) async {
+    setState(() {
+      _isDropping = true;
+      _droppingColorCode = colorCode;
+      _droppingNotePreview = text;
+    });
+    _dropController.reset();
+    await _dropController.forward();
+    await ref.read(gratitudeNotesProvider.notifier).addNote(
+          text: text,
+          colorCode: colorCode,
+        );
+    if (mounted) {
+      setState(() => _isDropping = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('✨ Note rolled, dropped & sealed in your jar!'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final notesAsync = ref.watch(gratitudeNotesProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        leading: const AppBackButton(),
+        title: const Text(
+          'Gratitude Jar',
+          style: TextStyle(fontFamily: 'serif', fontWeight: FontWeight.bold),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Refresh Gratitude Notes',
+            onPressed: () {
+              ref.invalidate(gratitudeNotesProvider);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Gratitude notes refreshed'),
+                  duration: Duration(milliseconds: 900),
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.info_outline),
+            tooltip: 'About Gratitude Jar',
+            onPressed: () => _showAboutDialog(context),
+          ),
+        ],
+      ),
+      body: notesAsync.when(
+        loading: () => const Center(child: AppLoading()),
+        error: (e, _) => const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Could not load your gratitude notes. Pull down to retry.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontFamily: 'serif', fontSize: 15),
+            ),
+          ),
+        ),
+        data: (allNotes) {
+          final jars = ref.watch(gratitudeJarsProvider).value ??
+              [
+                GratitudeJar(
+                  id: 'jar_1',
+                  name: 'Jar #1',
+                  startDate: DateTime.now(),
+                ),
+              ];
+          final activeJar = jars.firstWhere(
+            (j) => !j.isCompleted,
+            orElse: () => jars.last,
+          );
+          final selectedId = ref.watch(selectedGratitudeJarIdProvider);
+          final currentJar = jars.firstWhere(
+            (j) => j.id == selectedId,
+            orElse: () => activeJar,
+          );
+          final notes = allNotes.where((n) => n.jarId == currentJar.id).toList();
+          final shelfJars = jars.where((j) => j.id != currentJar.id).toList();
+
+          return SafeArea(
+            child: Column(
+              children: [
+                const SizedBox(height: 10),
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => _promptRenameJar(context, currentJar),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          currentJar.name,
+                          style: TextStyle(
+                            fontFamily: 'serif',
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: isDark
+                                ? AppColors.darkTextPrimary
+                                : AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Icon(Icons.edit_outlined, size: 15),
+                      ],
+                    ),
+                  ),
+                ),
+                Text(
+                  '${notes.length} / ${currentJar.maxNotes} blessings · '
+                  '${DiaryDateFormat.shortDate(currentJar.startDate)}'
+                  '${currentJar.endDate != null ? " → ${DiaryDateFormat.shortDate(currentJar.endDate!)}" : " → Present"}',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: isDark ? Colors.grey[400] : Colors.grey[600],
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                // Animated Mason Jar + Side Shelf of Archived/Other Jars
+                Expanded(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Center(
+                          child: AnimatedBuilder(
+                            animation: Listenable.merge([_jarBounce, _dropController]),
+                            builder: (context, child) {
+                              return Stack(
+                                alignment: Alignment.center,
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Transform.translate(
+                                    offset: Offset(0, _jarBounce.value),
+                                    child: GestureDetector(
+                                      onTap: () => _showNotesSheet(context, notes),
+                                      child: CustomPaint(
+                                        size: const Size(240, 340),
+                                        painter: GratitudeJarPainter(
+                                          notes: notes,
+                                          isDark: isDark,
+                                          lidOpenProgress: _lidOpenProgress,
+                                          jarTitle: currentJar.name,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  if (_isDropping)
+                                    _buildRollingScrollOverlay(
+                                      _dropController.value,
+                                      isDark,
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                      if (shelfJars.isNotEmpty)
+                        Container(
+                          width: 112,
+                          margin: const EdgeInsets.only(right: 10, top: 8, bottom: 8),
+                          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.04)
+                                : Colors.brown.withValues(alpha: 0.05),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: isDark ? Colors.white12 : Colors.brown.withValues(alpha: 0.15),
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                'Jar Shelf',
+                                style: TextStyle(
+                                  fontFamily: 'serif',
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: isDark ? Colors.grey[300] : Colors.brown[700],
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Expanded(
+                                child: ListView.separated(
+                                  itemCount: shelfJars.length,
+                                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                                  itemBuilder: (context, idx) {
+                                    final sj = shelfJars[idx];
+                                    final sjCount =
+                                        allNotes.where((n) => n.jarId == sj.id).length;
+                                    return InkWell(
+                                      borderRadius: BorderRadius.circular(10),
+                                      onTap: () => ref
+                                          .read(selectedGratitudeJarIdProvider.notifier)
+                                          .select(sj.id),
+                                      child: Container(
+                                        padding: const EdgeInsets.all(6),
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(10),
+                                          color: isDark
+                                              ? Colors.black26
+                                              : Colors.white.withValues(alpha: 0.7),
+                                        ),
+                                        child: Column(
+                                          children: [
+                                            Icon(
+                                              sj.isCompleted
+                                                  ? Icons.inventory_2_rounded
+                                                  : Icons.local_florist_outlined,
+                                              size: 24,
+                                              color: sj.isCompleted
+                                                  ? const Color(0xFFB45309)
+                                                  : Theme.of(context).colorScheme.primary,
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              sj.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                            Text(
+                                              '$sjCount/${sj.maxNotes}',
+                                              style: const TextStyle(
+                                                fontSize: 10,
+                                                color: Colors.grey,
+                                              ),
+                                            ),
+                                            Text(
+                                              DiaryDateFormat.shortDate(sj.startDate),
+                                              style: const TextStyle(
+                                                fontSize: 9,
+                                                color: Colors.grey,
+                                              ),
+                                            ),
+                                            if (sj.endDate != null)
+                                              Text(
+                                                '→ ${DiaryDateFormat.shortDate(sj.endDate!)}',
+                                                style: const TextStyle(
+                                                  fontSize: 9,
+                                                  color: Colors.grey,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+
+                // Action Controls
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.visibility_outlined, size: 18),
+                          label: const Text('Unpack Jar'),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: notes.isEmpty
+                              ? null
+                              : () => _showNotesSheet(context, notes),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          icon: const Icon(Icons.add, size: 18),
+                          label: const Text('Drop a Note'),
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: () => _showAddNoteDialog(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  static const List<(int, String, Color, Color)> _jarPaperStyles = [
+    (0xFFE5A93C, 'Antique Scroll', Color(0xFFF6E7C8), Color(0xFFC8A978)),
+    (0xFF6A8E7F, 'Sage Vellum', Color(0xFFE8F1EC), Color(0xFF94B5A5)),
+    (0xFFEC4899, 'Rose Stationery', Color(0xFFFCEEF3), Color(0xFFD9A3B8)),
+    (0xFF3B82F6, 'Celestial Slip', Color(0xFFEBF3FC), Color(0xFF9BB8DC)),
+    (0xFF8B5CF6, 'Lavender Note', Color(0xFFF2EDFC), Color(0xFFB5A3DC)),
+  ];
+
+  static (Color, Color) _paperColorsForCode(int colorCode) {
+    for (final s in _jarPaperStyles) {
+      if (s.$1 == colorCode) return (s.$3, s.$4);
+    }
+    return (const Color(0xFFF6E7C8), const Color(0xFFC8A978));
+  }
+
+  void _showAddNoteDialog(BuildContext context) {
+    final controller = TextEditingController();
+    var selectedColor = _jarPaperStyles.first.$1;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            final (paperFill, paperBorder) = _paperColorsForCode(selectedColor);
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 20,
+                right: 20,
+                top: 20,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '✨ Write on Your Blessing Scroll',
+                    style: TextStyle(
+                      fontFamily: 'serif',
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Write directly on the ruled scroll page — it will roll up and drop into your jar.',
+                    style: TextStyle(fontSize: 12.5, color: Colors.grey),
+                  ),
+                  const SizedBox(height: 14),
+
+                  CustomPaint(
+                    painter: _ScrollSheetPainter(
+                      paperColor: paperFill,
+                      borderColor: paperBorder,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
+                      child: TextField(
+                        controller: controller,
+                        autofocus: true,
+                        maxLines: 4,
+                        maxLength: 200,
+                        cursorColor: const Color(0xFF3E2411),
+                        style: const TextStyle(
+                          fontFamily: 'serif',
+                          fontSize: 16,
+                          color: Color(0xFF2B1D12),
+                          fontWeight: FontWeight.w600,
+                          height: 1.75,
+                        ),
+                        decoration: const InputDecoration(
+                          filled: false,
+                          fillColor: Colors.transparent,
+                          hintText:
+                              'Write your grateful memory right on this scroll...',
+                          hintStyle: TextStyle(
+                            color: Color(0xFF7A624D),
+                            fontFamily: 'serif',
+                            height: 1.75,
+                          ),
+                          counterStyle: TextStyle(
+                            color: Color(0xFF5C4330),
+                            fontWeight: FontWeight.w600,
+                          ),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  const Text(
+                    'Scroll Page Tone:',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 62,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _jarPaperStyles.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 10),
+                      itemBuilder: (ctx, idx) {
+                        final opt = _jarPaperStyles[idx];
+                        final isSelected = opt.$1 == selectedColor;
+                        return GestureDetector(
+                          onTap: () =>
+                              setModalState(() => selectedColor = opt.$1),
+                          child: SizedBox(
+                            width: 74,
+                            child: Column(
+                              children: [
+                                CustomPaint(
+                                  size: const Size(64, 40),
+                                  painter: _ScrollSheetPainter(
+                                    paperColor: opt.$3,
+                                    borderColor: isSelected
+                                        ? const Color(0xFFB45309)
+                                        : opt.$4,
+                                    compact: true,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  opt.$2,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: isSelected
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () async {
+                        final text = controller.text.trim();
+                        if (text.isEmpty) return;
+                        Navigator.pop(ctx);
+                        // Switch back to active jar if viewing an archived jar
+                        ref.read(selectedGratitudeJarIdProvider.notifier).select(null);
+                        await _playDropAndSave(
+                          text: text,
+                          colorCode: selectedColor,
+                        );
+                      },
+                      child: const Text('Roll & Drop into Jar'),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showNotesSheet(BuildContext context, List<GratitudeNote> notes) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.7,
+          minChildSize: 0.4,
+          maxChildSize: 0.95,
+          expand: false,
+          builder: (ctx, scrollController) {
+            return Column(
+              children: [
+                const SizedBox(height: 12),
+                Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Your Jar of Blessings (${notes.length})',
+                        style: const TextStyle(
+                          fontFamily: 'serif',
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: ListView.builder(
+                    controller: scrollController,
+                    padding: const EdgeInsets.all(16),
+                    itemCount: notes.length,
+                    itemBuilder: (ctx, i) {
+                      final note = notes[i];
+                      final (paperFill, paperBorder) =
+                          _paperColorsForCode(note.colorCode);
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: CustomPaint(
+                          painter: _ScrollSheetPainter(
+                            paperColor: paperFill,
+                            borderColor: paperBorder,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(22, 16, 18, 18),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      DateFormatters.entryHeader(note.createdAt),
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF5C4330),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.delete_outline,
+                                        size: 16,
+                                        color: Color(0xFF5C4330),
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () async {
+                                        await ref
+                                            .read(gratitudeNotesProvider.notifier)
+                                            .deleteNote(note.id);
+                                        if (ctx.mounted) Navigator.pop(ctx);
+                                      },
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  note.note,
+                                  style: const TextStyle(
+                                    fontFamily: 'serif',
+                                    fontSize: 15.5,
+                                    color: Color(0xFF2B1D12),
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.55,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showAboutDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('About the Gratitude Jar', style: TextStyle(fontFamily: 'serif')),
+        content: const Text(
+          'The Gratitude Jar is your sanctuary for micro-moments of joy. Whenever something good happens (a kind word, a serene sunset, a small triumph), drop a paper slip into your jar.\n\n'
+          'At the end of the month, or whenever your spirit feels heavy, open the jar to remind yourself of how full your life truly is.',
+          style: TextStyle(fontSize: 13.5, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Understood'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRollingScrollOverlay(double t, bool isDark) {
+    // Phase 1 (0.0–0.35): Card rolls into a compact parchment scroll above jar
+    // Phase 2 (0.35–0.85): Rolled scroll drops into the open jar mouth
+    // Phase 3 (0.85–1.0): Fades inside the jar
+    final rollProgress = (t / 0.35).clamp(0.0, 1.0);
+    final dropProgress = ((t - 0.35) / 0.50).clamp(0.0, 1.0);
+    final fadeProgress = t < 0.82 ? 1.0 : (1.0 - ((t - 0.82) / 0.18)).clamp(0.0, 1.0);
+
+    final width = 160.0 - (124.0 * rollProgress);
+    final height = 74.0 - (52.0 * rollProgress);
+    final yOffset = -170.0 + (220.0 * Curves.easeInCubic.transform(dropProgress));
+
+    return Positioned(
+      top: 150 + yOffset,
+      child: Opacity(
+        opacity: fadeProgress,
+        child: Transform.rotate(
+          angle: rollProgress * 0.25,
+          child: Container(
+            width: width,
+            height: height,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: _paperColorsForCode(_droppingColorCode).$1,
+              borderRadius: BorderRadius.circular(rollProgress > 0.6 ? 12 : 8),
+              border: Border.all(
+                color: _paperColorsForCode(_droppingColorCode).$2,
+                width: 1.5,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.22),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: rollProgress < 0.55
+                ? Text(
+                    _droppingNotePreview,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'serif',
+                      fontSize: 11,
+                      color: isDark ? Colors.black87 : const Color(0xFF3A2E2A),
+                    ),
+                  )
+                : Center(
+                    child: Container(
+                      width: 6,
+                      height: height,
+                      color: const Color(0xFF991B1B), // Red wax/ribbon tie
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _promptRenameJar(BuildContext context, GratitudeJar jar) async {
+    final controller = TextEditingController(text: jar.name);
+    final nextName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Name This Jar'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'e.g., 2026 Blessings'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (nextName != null && nextName.trim().isNotEmpty) {
+      await ref.read(gratitudeJarsProvider.notifier).renameJar(jar.id, nextName);
+    }
+  }
+}
+
+/// Custom-painted parchment scroll page with rolled top/bottom cylinders and
+/// horizontal ruling lines so the user writes directly on the scroll page.
+class _ScrollSheetPainter extends CustomPainter {
+  const _ScrollSheetPainter({
+    required this.paperColor,
+    required this.borderColor,
+    this.compact = false,
+  });
+
+  final Color paperColor;
+  final Color borderColor;
+  final bool compact;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rollHeight = compact ? 5.0 : 10.0;
+    final bodyRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(4, rollHeight * 0.6, size.width - 8, size.height - rollHeight * 1.2),
+      const Radius.circular(8),
+    );
+
+    // Shadow
+    canvas.drawRRect(
+      bodyRect.shift(const Offset(0, 2)),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.14)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+
+    // Parchment body
+    canvas.drawRRect(bodyRect, Paint()..color = paperColor);
+    canvas.drawRRect(
+      bodyRect,
+      Paint()
+        ..color = borderColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = compact ? 1.5 : 1.2,
+    );
+
+    // Ruling lines inside the scroll sheet
+    final linePaint = Paint()
+      ..color = borderColor.withValues(alpha: 0.35)
+      ..strokeWidth = 0.9;
+    final step = compact ? 10.0 : 28.0;
+    final startY = compact ? 12.0 : 44.0;
+    for (double y = startY; y < size.height - rollHeight - 8; y += step) {
+      canvas.drawLine(
+        Offset(compact ? 10 : 22, y),
+        Offset(size.width - (compact ? 10 : 22), y),
+        linePaint,
+      );
+    }
+
+    // Top & Bottom rolled scroll cylinders
+    final rollShader = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        Color.lerp(paperColor, Colors.white, 0.35)!,
+        paperColor,
+        Color.lerp(paperColor, borderColor, 0.65)!,
+      ],
+    );
+    final topRoll = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0, 0, size.width, rollHeight),
+      Radius.circular(rollHeight / 2),
+    );
+    final bottomRoll = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0, size.height - rollHeight, size.width, rollHeight),
+      Radius.circular(rollHeight / 2),
+    );
+    canvas.drawRRect(
+      topRoll,
+      Paint()..shader = rollShader.createShader(topRoll.outerRect),
+    );
+    canvas.drawRRect(
+      topRoll,
+      Paint()
+        ..color = borderColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.1,
+    );
+    canvas.drawRRect(
+      bottomRoll,
+      Paint()..shader = rollShader.createShader(bottomRoll.outerRect),
+    );
+    canvas.drawRRect(
+      bottomRoll,
+      Paint()
+        ..color = borderColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScrollSheetPainter oldDelegate) =>
+      oldDelegate.paperColor != paperColor ||
+      oldDelegate.borderColor != borderColor ||
+      oldDelegate.compact != compact;
+}

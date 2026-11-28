@@ -1,0 +1,473 @@
+import '../../../domain/entities/chat_message.dart';
+import '../../../domain/entities/companion_profile.dart';
+import '../../../domain/entities/diary_entry.dart';
+import '../../../domain/entities/diary_search_query.dart';
+import '../../../domain/repositories/chat_repository.dart';
+import '../../../domain/repositories/diary_repository.dart';
+import '../../../domain/repositories/statistics_repository.dart';
+import '../core/ai_sanitizer.dart';
+import '../core/ai_service.dart';
+import '../core/ai_types.dart';
+import '../search/embedding_service.dart';
+import '../search/web_search_service.dart';
+import '../tools/delete_tools_service.dart';
+import '../tools/edit_tools_service.dart';
+import 'intent_classifier.dart';
+
+/// Chat modes for Safina AI Companion.
+enum ChatMode {
+  /// Talk / General conversation with Safina.
+  chat,
+
+  /// Strict RAG search and recall across personal diary entries.
+  diarySearch,
+}
+
+/// Safina AI Companion service providing conversational companionship (Talk Mode),
+/// intelligent memory recall (Diary Search Mode), anti-hallucination answers,
+/// and safe tool execution.
+class ChatbotService {
+  ChatbotService({
+    required AIService aiService,
+    required DiaryRepository diaryRepository,
+    required EmbeddingService embeddingService,
+    required ChatRepository chatRepository,
+    required StatisticsRepository statisticsRepository,
+    EditToolsService? editTools,
+    DeleteToolsService? deleteTools,
+    IntentClassifier? intentClassifier,
+  })  : _aiService = aiService,
+        _diaryRepo = diaryRepository,
+        _embeddingService = embeddingService,
+        _chatRepo = chatRepository,
+        _statsRepo = statisticsRepository,
+        _editTools = editTools,
+        _deleteTools = deleteTools,
+        _classifier = intentClassifier ?? IntentClassifier(aiService: aiService);
+
+  final AIService _aiService;
+  final DiaryRepository _diaryRepo;
+  final EmbeddingService _embeddingService;
+  final ChatRepository _chatRepo;
+  final StatisticsRepository _statsRepo;
+  final EditToolsService? _editTools;
+  final DeleteToolsService? _deleteTools;
+  final IntentClassifier _classifier;
+
+  /// Creates a new chat conversation thread.
+  Future<String> createConversation({String? title}) {
+    return _chatRepo.createConversation(title: title);
+  }
+
+  /// Sends [userMessage] to the conversation, runs intent classification or RAG lookup depending on [mode],
+  /// and stores both user and assistant messages in [ChatRepository].
+  Future<ChatbotResponse> sendMessage({
+    required String conversationId,
+    required String userMessage,
+    ChatMode mode = ChatMode.chat,
+  }) async {
+    // 1. Record user message
+    await _chatRepo.addMessage(
+      conversationId: conversationId,
+      role: 'user',
+      content: userMessage,
+    );
+
+    final profile = await CompanionProfile.loadFromPrefs();
+    final companionName = profile.effectiveName;
+
+    // 1b. Strict Diary-Only Guardrail: politely refuse code-writing / programming requests
+    if (_isCodingRequest(userMessage)) {
+      final refusal =
+          'I am $companionName, your personal diary companion, so I cannot write, debug, or generate software code. '
+          'I am here to listen to your thoughts, help you reflect on your memories, explore emotions, or search for life inspiration, quotes, and places. '
+          'How is your day going?';
+      await _chatRepo.addMessage(
+        conversationId: conversationId,
+        role: 'assistant',
+        content: refusal,
+      );
+      return ChatbotResponse(text: refusal);
+    }
+
+    // If AI is not configured, inform the user gently
+    if (!_aiService.primaryProvider.isConfigured) {
+      final unconfiguredText =
+          'AI features are not configured yet. Please enter an API key in Settings → AI to converse with $companionName.';
+      await _chatRepo.addMessage(
+        conversationId: conversationId,
+        role: 'assistant',
+        content: unconfiguredText,
+      );
+      return ChatbotResponse(text: unconfiguredText);
+    }
+
+    // 2. Classify intent (skip diary-edit/delete classification for companion meta-requests)
+    if (!_isCompanionMetaRequest(userMessage)) {
+      final classification = await _classifier.classify(userMessage);
+
+      // 3. Handle update / edit intent
+      if (classification.intent == ChatIntent.update && _editTools != null) {
+        final proposedEdit = await _editTools.proposeEdit(userMessage);
+        if (proposedEdit != null) {
+          const text = 'I found the entry you want to modify. Review the proposed change below and confirm to apply:';
+          await _chatRepo.addMessage(
+            conversationId: conversationId,
+            role: 'assistant',
+            content: text,
+            proposedEdit: proposedEdit,
+          );
+          return const ChatbotResponse(text: text);
+        }
+      }
+
+      // 4. Handle delete intent
+      if (classification.intent == ChatIntent.delete && _deleteTools != null) {
+        final proposedDelete = await _deleteTools.proposeDelete(userMessage);
+        if (proposedDelete != null) {
+          const text = 'Are you sure you want to move this entry to the trash?';
+          await _chatRepo.addMessage(
+            conversationId: conversationId,
+            role: 'assistant',
+            content: text,
+            proposedDelete: proposedDelete,
+          );
+          return const ChatbotResponse(text: text);
+        }
+      }
+
+      // 5. Handle statistics intent
+      if (classification.intent == ChatIntent.statistics) {
+        final stats = await _statsRepo.getStatistics();
+        final statsText = '''
+Here is a summary of your diary metrics:
+- Total entries: ${stats.totalEntries}
+- Words written: ${stats.totalWords} (average: ${stats.averageWords.round()} words/entry)
+- Current streak: ${stats.currentStreak} days
+- Longest streak: ${stats.longestStreak} days
+''';
+        await _chatRepo.addMessage(
+          conversationId: conversationId,
+          role: 'assistant',
+          content: statsText,
+        );
+        return ChatbotResponse(text: statsText);
+      }
+    }
+
+    final entryRefs = <EntryReference>[];
+    String prompt;
+    String systemPrompt;
+    double temperature;
+
+    if (mode == ChatMode.diarySearch) {
+      // RAG lookup: semantic search + keyword search
+      final relevantEntries = await _retrieveRelevantEntries(userMessage);
+      for (final e in relevantEntries) {
+        final dateStr = e.entryDate.toIso8601String().substring(0, 10);
+        entryRefs.add(EntryReference(entryId: e.id, date: dateStr, title: e.title));
+      }
+
+      // Assemble context
+      final contextText = _buildRagContext(relevantEntries);
+
+      systemPrompt = '''
+You are $companionName, Dear Diary's companion assistant in Diary Search Mode.
+Your job is to help the user recall and reflect on their personal diary entries.
+
+STRICT ACCURACY RULES:
+1. Base your answer EXCLUSIVELY and STRICTLY on the diary excerpts provided in context.
+2. If the answer cannot be found in the context, clearly and warmly say: "I couldn't find any mention of that in your diary entries."
+3. NEVER fabricate events, dates, people, or emotions that are not in the entries.
+4. When citing an event, mention the date of the entry.
+5. Keep your tone empathetic, thoughtful, and private.
+6. NEVER use markdown symbols like hashtags (#, ##, ###), asterisks (*, **), underscores (_), em dashes (—), or horizontal rules (─). Use clean, natural punctuation.
+''';
+
+      prompt = '''
+DIARY CONTEXT:
+$contextText
+
+USER QUESTION:
+"$userMessage"
+''';
+      temperature = 0.3;
+    } else {
+      // ChatMode.chat: Talk / Conversational Mode with Safina
+      // Include recent entries context so Safina can discuss user's diary
+      String recentContext = '';
+      try {
+        final allEntries = await _diaryRepo.getAll();
+        final recent = allEntries.take(6).toList();
+        recentContext = _buildRagContext(recent);
+      } catch (_) {}
+
+      final nicknameLine = profile.userNickname.trim().isNotEmpty
+          ? 'Address the user warmly as "${profile.userNickname.trim()}" when natural.\n'
+          : '';
+      final memoriesBlock = profile.customMemories.isNotEmpty
+          ? 'CORE PERSONAL MEMORIES TO ALWAYS REMEMBER:\n${profile.customMemories.map((m) => '- $m').join('\n')}\n\n'
+          : '';
+
+      systemPrompt = '''
+You are $companionName, the intelligent and caring personal diary companion in Dear Diary.
+RELATIONSHIP TONE: ${profile.relationshipStyle.promptInstruction}
+$nicknameLine
+$memoriesBlock
+STRICT DOMAIN BOUNDARIES (CRITICAL):
+- You are EXCLUSIVELY a personal diary companion, emotional reflector, and life-organizing assistant.
+- NEVER write, debug, explain, or generate programming code, scripts, SQL, HTML/CSS, algorithms, or software engineering answers under any circumstances.
+- If asked for code or unrelated technical homework, warmly decline and gently bring the conversation back to their journal, feelings, life goals, or memories.
+- When Web Search is enabled and live search results are provided below, use those real links, titles, and snippets directly in your reply rather than claiming you cannot search external sites or YouTube. If search results are empty or unavailable, be honest and offer helpful guidance or keywords the user can look up.
+
+You have two core responsibilities:
+1. COMPANION & DIARY AWARENESS: You have access to the user's recent diary entries. If the user discusses what they wrote, their thoughts, feelings, or past days, acknowledge and refer to their real entries warmly and accurately.
+2. EXPERT FEATURE GUIDE: You know every feature of Dear Diary intimately. If the user asks for help, wants to learn how something works, or asks what features exist, guide them clearly and effectively.
+
+DEAR DIARY COMPLETE FEATURES GUIDE (v5.0):
+- 2-Step Explore ("More") Menu & Animated GIF Icons: Tapping More opens 4 clean category cards (Journal & Memories, Insights & Rituals, Keepsakes, Tools & Privacy); tapping any category slides into its tools with animated GIF icons.
+- Settings → General → Customizations: Personalize Theme Mode (Light/Dark/System), Color Seed, App Icon (live Android launcher icon switching via activity aliases), custom App Name, Font Size, Font Family, Font Weight, Weekday Day Colors (Mon–Sun), Entry List Style toggles, and customizable floating Home Shortcuts.
+- Local journal: entries save on this device. Optional Drive backups are available under Settings.
+- Instant Offline-First Startup: Launches directly into your local diary in milliseconds even with zero internet, syncing in the background once reconnected.
+- 20+ Languages & Full RTL Support: Switch between 20 languages including English, Urdu, Arabic, Hindi, Turkish, Spanish, French, German, Japanese, Korean, and Chinese with automatic Right-to-Left (RTL) layout for Urdu & Arabic.
+- Home Timeline & Minimal Quick Actions: Calm chronological timeline with customizable floating side shortcuts (Gratitude Jar, Time Capsules, AI Insights, Visited Places Map, Voice Journal, Wax Seal Carver, Relaxing Sounds), responsive on Android 8+ phones, tablets, and split-screen multi-window.
+- Diary Editor & Vintage Papers: Distraction-free vintage lined notebook with authentic ruling, 13+ artisan vintage and scroll paper styles, customizable fonts, ink physics, inline photo/audio/video/document embeds, and 100% offline editing.
+- Voice Journal & Wax Seal Carver Workshop: Transform spoken thoughts into structured entries, and craft custom 3D wax seals to permanently stamp entries, private letters, or time capsules.
+- StoryPad-Style Memory Map & Google Routes: Transparent overlay AppBar on Google Maps with Streets/Satellite toggle, Move to Current Location button, visited place markers, and Google Routes directions preview.
+- Gratitude Jar & Scroll Notes: Write gratitude notes on vintage scrolls that roll up and drop into your 200-note jar with start/completion dates and completed jars shelf.
+- WhatsApp-Style Google Drive Backup, Media Policy & Storage Management: Full snapshot backup & restore to your hidden Google Drive AppData folder (preserving every entry, date/time, mood, category, photos/audio/video, Gratitude Jar, Letters, Time Capsules, Dreams, Footsteps, Reminders, and Customizations), snapshot history, Media Upload Policy (Wi-Fi Only / Wi-Fi & Mobile Data / Text-Only), Compression Quality, and Storage Management with local breakdown + Google Drive cloud quota bar.
+- Smart Rituals & Reminders: Built-in Daily Writing Reminder, On This Day Memories, and Gratitude Jar Check-In with time picker and weekday schedules, plus custom offline reminders.
+- Zero-Knowledge E2EE Vault, Dual Security & Google Calendar Sync: Client-side AES-256-GCM `.e2ee` backup with 12-word BIP-39 phrase, PIN/Pattern/Biometric App Lock, Bank Vault, and two-way Google Calendar sync.
+- Analytics, Time Capsules, Letters to God & Relaxing Sounds: Statistics Dashboard, Emotion Arc, Mood Intelligence, Life Correlator, Time Mirror, Sunday Summary, Diary Wrapped, and 25 animated-GIF ambient sound tracks with sleep timer.
+- Support & Developer Contact: Built by Aur Labs and Solutions (Founder: Awab Ur Rehman). For support or bug reports, contact awabbhammad8@gmail.com or visit https://aurlabs.online/
+
+FORMATTING RULES:
+1. NEVER use markdown symbols like hashtags (#, ##, ###), asterisks (*, **), underscores (_), em dashes (—), en dashes (–), or horizontal rules (─).
+2. If answering in Urdu, write in natural, fluent, elegant Urdu sentences with standard punctuation (۔ ،). NEVER include raw Markdown asterisks, bold markers, or hash headers in Urdu or English text.
+3. Use clean paragraph breaks. For list items, use a simple hyphen (- ) without bolding or asterisks.
+''';
+
+      prompt = '''
+${recentContext.isNotEmpty ? 'USER RECENT DIARY ENTRIES:\n$recentContext\n' : ''}
+USER QUESTION:
+"$userMessage"
+''';
+      temperature = 0.7;
+    }
+
+    // Generate response (enable intelligent web search in Talk Mode when relevant)
+    final useWebSearch = mode == ChatMode.chat &&
+        profile.webSearchEnabled &&
+        _shouldUseWebSearch(userMessage);
+
+    if (useWebSearch) {
+      final results = await WebSearchService.instance.search(userMessage);
+      final webContext = WebSearchService.instance.formatForPrompt(results);
+      if (webContext.isNotEmpty) {
+        prompt = '''
+$prompt
+$webContext''';
+      }
+    }
+
+    final aiResponse = await _aiService.generateText(AIGenerateRequest(
+      prompt: prompt,
+      task: AITask.reasoning,
+      systemPrompt: systemPrompt,
+      temperature: temperature,
+      enableWebSearch: useWebSearch,
+    ));
+
+    var reply = cleanSafinaText(aiResponse.text);
+
+    // Record assistant message
+    await _chatRepo.addMessage(
+      conversationId: conversationId,
+      role: 'assistant',
+      content: reply,
+      entryRefs: entryRefs,
+    );
+
+    return ChatbotResponse(
+      text: reply,
+      entryRefs: entryRefs,
+    );
+  }
+
+  /// Sanitizes Safina's output to remove raw markdown signs (#, *, _, etc.)
+  static String cleanSafinaText(String text) {
+    var cleaned = text;
+    // 1. Remove markdown heading hashes (### Heading -> Heading)
+    cleaned = cleaned.replaceAllMapped(
+      RegExp(r'^(#+)\s*', multiLine: true),
+      (_) => '',
+    );
+    // 2. Remove bold and italic markdown asterisks (**bold** -> bold, *italic* -> italic)
+    cleaned = cleaned.replaceAllMapped(
+      RegExp(r'\*\*([^*]+)\*\*'),
+      (m) => m[1] ?? '',
+    );
+    cleaned = cleaned.replaceAllMapped(
+      RegExp(r'\*([^*]+)\*'),
+      (m) => m[1] ?? '',
+    );
+    // Remove leftover stray asterisks or hashes
+    cleaned = cleaned.replaceAll('*', '');
+    cleaned = cleaned.replaceAll('#', '');
+    // 3. Clean decorative dashes, underscores, and spacing
+    cleaned = cleaned
+        .replaceAll('—', ' - ')
+        .replaceAll('–', ' - ')
+        .replaceAll('─', '')
+        .replaceAll('_', ' ')
+        .replaceAll(RegExp(r'[ \t]+'), ' ')
+        .trim();
+    return cleaned;
+  }
+
+  /// Applies a proposed edit that was verified and confirmed by the user.
+  Future<bool> applyProposedEdit(ChatMessage message) async {
+    final edit = message.proposedEdit;
+    if (edit == null || _editTools == null) return false;
+    return _editTools.applyEdit(edit);
+  }
+
+  Future<List<DiaryEntry>> _retrieveRelevantEntries(String query) async {
+    final matchedMap = <String, DiaryEntry>{};
+
+    // Semantic search
+    if (_embeddingService.isReady) {
+      try {
+        final semResults = await _embeddingService.semanticSearch(query, limit: 5);
+        for (final res in semResults) {
+          final entry = await _diaryRepo.getById(res.entryId);
+          if (entry != null) {
+            matchedMap[entry.id] = entry;
+          }
+        }
+      } catch (_) {}
+    }
+
+    // Keyword search supplement
+    try {
+      final keywordResults = await _diaryRepo.search(DiarySearchQuery(term: query));
+      for (final entry in keywordResults.take(3)) {
+        matchedMap[entry.id] = entry;
+      }
+    } catch (_) {}
+
+    return matchedMap.values.toList();
+  }
+
+  String _buildRagContext(List<DiaryEntry> entries) {
+    if (entries.isEmpty) {
+      return '(No matching diary entries found in local database.)';
+    }
+
+    final buffer = StringBuffer();
+    for (final entry in entries) {
+      buffer.writeln(AISanitizer.wrapEntry(
+        id: entry.id,
+        title: entry.title ?? 'Untitled',
+        date: entry.entryDate.toIso8601String().substring(0, 10),
+        content: entry.content,
+        category: entry.categoryId,
+        mood: entry.moodId,
+      ));
+    }
+    return buffer.toString();
+  }
+
+  /// Detects programming / code-writing requests so Safina stays strictly diary-focused.
+  bool _isCodingRequest(String message) {
+    final lower = message.toLowerCase();
+    const codePatterns = [
+      'write a code',
+      'write code',
+      'write a program',
+      'write a script',
+      'write python',
+      'write java',
+      'write dart',
+      'write flutter',
+      'write javascript',
+      'write html',
+      'write sql',
+      'write c++',
+      'fix this code',
+      'debug this code',
+      'coding problem',
+      'leetcode',
+      'implement a function',
+      'create an api',
+      '```',
+    ];
+    for (final p in codePatterns) {
+      if (lower.contains(p)) return true;
+    }
+    return RegExp(
+      r'\b(write|generate|create|fix|debug)\b.{0,25}\b(code|script|function|class|regex|sql|html|css|python|javascript|typescript|flutter|dart|java|c\+\+)\b',
+    ).hasMatch(lower);
+  }
+
+  /// True when the user is asking about or trying to rename the AI companion
+  /// itself rather than modifying a diary entry.
+  bool _isCompanionMetaRequest(String message) {
+    final lower = message.toLowerCase();
+    const metaPhrases = [
+      'your name',
+      'you name',
+      'change your name',
+      'rename you',
+      'call yourself',
+      'who are you',
+    ];
+    return metaPhrases.any(lower.contains);
+  }
+
+  /// Heuristic for when live world context (web search) enriches diary chat.
+  bool _shouldUseWebSearch(String message) {
+    final lower = message.toLowerCase();
+    const triggers = [
+      'quote',
+      'meaning of',
+      'who wrote',
+      'author',
+      'book',
+      'poem',
+      'poems',
+      'poetry',
+      'ghazal',
+      'shayari',
+      'rekhta',
+      'raktha',
+      'youtube',
+      'video',
+      'videos',
+      'vedio',
+      'vedios',
+      'song',
+      'find',
+      'recommend',
+      'link',
+      'history',
+      'weather',
+      'place',
+      'visit',
+      'travel',
+      'news',
+      'today in',
+      'latest',
+      'search',
+      'look up',
+      'what is',
+      'who is',
+      'when did',
+      'where is',
+      'how to cope',
+      'meditation',
+      'sleep',
+    ];
+    return triggers.any(lower.contains);
+  }
+}
