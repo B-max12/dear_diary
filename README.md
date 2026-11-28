@@ -61,3 +61,7 @@ Writing template text is adapted from StoryPad's bundled YAML catalogs, with all
 ## Current verification limits
 
 Device-specific Google authorization and restore, iOS packaging, and real-device animation performance require platform validation. Navigation labels cover 20 language choices. Some feature-screen text remains English.
+
+## Validation for this revision
+
+Static analysis passed. The full offline suite completed with 281 passes and one attachment-menu overflow. After fixing that overflow, all seven editor and navigation rechecks passed. A separate synthetic backup check passed owner scoping and restoration into a fresh database.
