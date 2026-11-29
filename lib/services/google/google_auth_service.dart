@@ -93,8 +93,15 @@ class GoogleAuthService {
         // google_sign_in_android (v7+) requires serverClientId when
         // google-services.json (default_web_client_id) is not present.
         final serverClientId = Env.googleWebClientId;
+        if (serverClientId.isEmpty) {
+          throw StateError(
+            'Google Drive sign-in is not configured in this build '
+            '(missing GOOGLE_WEB_CLIENT_ID). Build with --dart-define-from-file=.env '
+            'or install the official GitHub Release APK.',
+          );
+        }
         await GoogleSignIn.instance.initialize(
-          serverClientId: serverClientId.isNotEmpty ? serverClientId : null,
+          serverClientId: serverClientId,
         );
       } else {
         final clientId = Env.googleClientId;
