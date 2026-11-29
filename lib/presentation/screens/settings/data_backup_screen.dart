@@ -10,8 +10,15 @@ import '../../../domain/entities/app_customizations.dart';
 import '../../../services/google/google_auth_service.dart';
 import '../../../services/google/google_drive_backup_service.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/companion_providers.dart';
 import '../../providers/customization_providers.dart';
 import '../../providers/diary_providers.dart';
+import '../../providers/gratitude_providers.dart';
+import '../../providers/lookup_providers.dart';
+import '../../providers/media_providers.dart';
+import '../../providers/notebook_providers.dart';
+import '../../providers/session_provider.dart';
+import '../../providers/theme_providers.dart';
 
 /// StoryPad-inspired `Settings → Data & Backup` hub:
 /// Google Drive Cloud Backup (with snapshot history & restore),
@@ -106,6 +113,15 @@ class _DataBackupScreenState extends ConsumerState<DataBackupScreen> {
         fileId: snap.fileId,
       );
       ref.invalidate(diaryRepositoryProvider);
+      ref.invalidate(mediaRepositoryProvider);
+      ref.invalidate(lookupRepositoryProvider);
+      ref.invalidate(sessionProvider);
+      ref.invalidate(appCustomizationsProvider);
+      ref.invalidate(themeModeProvider);
+      ref.invalidate(vintageThemeProvider);
+      ref.invalidate(notebookSettingsProvider);
+      ref.invalidate(companionProfileProvider);
+      ref.invalidate(gratitudeNotesProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

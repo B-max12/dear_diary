@@ -64,6 +64,11 @@ class FootstepService {
   final Map<String, FootstepLocation> _cache = {};
   bool _loaded = false;
 
+  void resetCache() {
+    _cache.clear();
+    _loaded = false;
+  }
+
   Future<void> _ensureLoaded() async {
     if (_loaded) return;
     try {

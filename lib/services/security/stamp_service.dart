@@ -47,6 +47,14 @@ class StampService {
   List<Map<String, dynamic>> _sealCollection = [];
   bool _initialized = false;
 
+  void resetCache() {
+    _entryCache.clear();
+    _letterCache.clear();
+    _defaultSeal = null;
+    _sealCollection = [];
+    _initialized = false;
+  }
+
   Future<void> _ensureInit() async {
     if (_initialized) return;
     try {
