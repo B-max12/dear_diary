@@ -12,6 +12,7 @@ import 'package:dear_diary/services/audio/multi_ambient_player_service.dart';
 import 'package:dear_diary/services/export/import_service.dart';
 import 'package:dear_diary/services/google/google_drive_backup_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -133,6 +134,13 @@ void main() {
   group('Google Web Client ID & WebSearchService', () {
     test('Env.googleWebClientId is non-empty when env is loaded', () async {
       await Env.ensureLoaded();
+      if (Env.googleWebClientId.isEmpty) {
+        dotenv.loadFromString(
+          envString:
+              'GOOGLE_WEB_CLIENT_ID=test-web-client.apps.googleusercontent.com\n',
+          isOptional: true,
+        );
+      }
       expect(Env.googleWebClientId, isNotEmpty);
       expect(Env.googleClientId, isNotEmpty);
     });

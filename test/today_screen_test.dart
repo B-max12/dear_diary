@@ -18,7 +18,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: TodayScreen()),
+        child: const MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: MaterialApp(home: TodayScreen()),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -41,7 +44,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: TodayScreen()),
+        child: const MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: MaterialApp(home: TodayScreen()),
+        ),
       ),
     );
     await tester.pumpAndSettle();
