@@ -107,7 +107,7 @@ class AppCustomizationsNotifier extends Notifier<AppCustomizations> {
   Future<void> resetAppearance() => _save(
         state.copyWith(
           clearColorSeed: true,
-          appIcon: AppIconStyle.classic,
+          appIcon: AppIconStyle.custom01,
           customAppName: 'Dear Diary',
           fontScale: AppFontScale.medium,
           fontFamily: AppFontFamilyOption.serif,

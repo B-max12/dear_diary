@@ -20,7 +20,7 @@
     <application
         android:label="Dear Diary"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/ic_launcher_custom_01"
         android:resizeableActivity="true"
         android:requestLegacyExternalStorage="true">
         <activity
@@ -28,6 +28,7 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity=""
+            android:icon="@mipmap/ic_launcher_custom_01"
             android:resizeableActivity="true"
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
@@ -47,44 +48,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Dynamic Launcher Icon Aliases (StoryPad Parity) -->
-        <activity-alias
-            android:name="com.yourname.deardiary.MainActivityBotanical"
-            android:targetActivity="com.yourname.deardiary.MainActivity"
-            android:icon="@mipmap/ic_launcher_botanical"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name="com.yourname.deardiary.MainActivityMidnight"
-            android:targetActivity="com.yourname.deardiary.MainActivity"
-            android:icon="@mipmap/ic_launcher_midnight"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name="com.yourname.deardiary.MainActivityGolden"
-            android:targetActivity="com.yourname.deardiary.MainActivity"
-            android:icon="@mipmap/ic_launcher_golden"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias android:name="com.yourname.deardiary.MainActivityCustom01" android:targetActivity="com.yourname.deardiary.MainActivity" android:icon="@mipmap/ic_launcher_custom_01" android:enabled="false" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity-alias>
+        <!-- Dynamic Launcher Icon Aliases (15 Custom Icons) -->
         <activity-alias android:name="com.yourname.deardiary.MainActivityCustom02" android:targetActivity="com.yourname.deardiary.MainActivity" android:icon="@mipmap/ic_launcher_custom_02" android:enabled="false" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity-alias>
         <activity-alias android:name="com.yourname.deardiary.MainActivityCustom03" android:targetActivity="com.yourname.deardiary.MainActivity" android:icon="@mipmap/ic_launcher_custom_03" android:enabled="false" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity-alias>
         <activity-alias android:name="com.yourname.deardiary.MainActivityCustom04" android:targetActivity="com.yourname.deardiary.MainActivity" android:icon="@mipmap/ic_launcher_custom_04" android:enabled="false" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity-alias>

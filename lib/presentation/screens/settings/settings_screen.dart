@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_gif_icons.dart';
-import 'package:url_launcher/url_launcher.dart';
-
 import '../../providers/customization_providers.dart';
 import '../../providers/session_provider.dart';
-
 import '../../providers/theme_providers.dart';
 import '../../widgets/user_avatar.dart';
 import '../../widgets/vintage_theme_selector.dart';
@@ -26,92 +24,14 @@ class SettingsScreen extends ConsumerWidget {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: Text(AppLocalizations.tr(custom.localeCode, 'settings'))),
+      appBar: AppBar(
+        title: Text(AppLocalizations.tr(custom.localeCode, 'settings')),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            // ── General (StoryPad Hub) ───────────────────────────
-            Text(
-              AppLocalizations.tr(custom.localeCode, 'general'),
-              style: theme.textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            Card(
-              margin: EdgeInsets.zero,
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const AnimatedGifIcon(
-                      AppGifIcons.customizations,
-                      size: 28,
-                      fallbackIcon: Icons.palette_outlined,
-                    ),
-                    title: Text(AppLocalizations.tr(custom.localeCode, 'customizations')),
-                    subtitle: const Text(
-                      'Theme, color seed, app icon, fonts, day colors, shortcuts',
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => context.push(RouteNames.customizations),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const AnimatedGifIcon(
-                      AppGifIcons.dataBackup,
-                      size: 28,
-                      fallbackIcon: Icons.cloud_done_outlined,
-                    ),
-                    title: Text(AppLocalizations.tr(custom.localeCode, 'data_backup')),
-                    subtitle: const Text(
-                      'Google Drive snapshots, media upload policy, export & vault',
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => context.push(RouteNames.dataBackup),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const AnimatedGifIcon(
-                      AppGifIcons.storageManagement,
-                      size: 28,
-                      fallbackIcon: Icons.sd_storage_outlined,
-                    ),
-                    title: Text(AppLocalizations.tr(custom.localeCode, 'storage_management')),
-                    subtitle: const Text('Local media, cache & Google Drive quota'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => context.push(RouteNames.storageManagement),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const AnimatedGifIcon(
-                      AppGifIcons.language,
-                      size: 28,
-                      fallbackIcon: Icons.translate_rounded,
-                    ),
-                    title: Text(AppLocalizations.tr(custom.localeCode, 'language')),
-                    subtitle: Text('${langOption.nativeName} (${langOption.englishName})'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => context.push(RouteNames.languagePicker),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const AnimatedGifIcon(
-                      AppGifIcons.reminder,
-                      size: 28,
-                      fallbackIcon: Icons.notifications_active_outlined,
-                    ),
-                    title: Text(AppLocalizations.tr(custom.localeCode, 'reminders')),
-                    subtitle: const Text('Daily writing, On This Day & Gratitude Jar'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => context.push(RouteNames.reminders),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 32),
-
-            // ── Account ──────────────────────────────────────────
+            // ── 1. My journal (Top of page) ──────────────────────
             Text('My journal', style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
             Card(
@@ -126,7 +46,7 @@ class SettingsScreen extends ConsumerWidget {
                         children: [
                           UserAvatar(
                             user: user,
-                            radius: 20,
+                            radius: 22,
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -165,10 +85,10 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 12),
-            const SizedBox(height: 32),
 
-            // ── Appearance ───────────────────────────────────────
+            const SizedBox(height: 28),
+
+            // ── 2. Appearance (Second section) ───────────────────
             Text('Appearance', style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
             Card(
@@ -180,7 +100,12 @@ class SettingsScreen extends ConsumerWidget {
                   children: [
                     const VintageThemeSelector(),
                     const Divider(height: 36),
-                    Text('Theme Mode', style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600)),
+                    Text(
+                      'Theme Mode',
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     const SizedBox(height: 4),
                     Text(
                       'Choose between light paper, dark parchment, or follow your system settings.',
@@ -213,7 +138,9 @@ class SettingsScreen extends ConsumerWidget {
                       ],
                       selected: {themeMode},
                       onSelectionChanged: (newSelection) {
-                        ref.read(themeModeProvider.notifier).setThemeMode(newSelection.first);
+                        ref
+                            .read(themeModeProvider.notifier)
+                            .setThemeMode(newSelection.first);
                       },
                     ),
                   ],
@@ -221,15 +148,130 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
 
-            const SizedBox(height: 32),
+            const SizedBox(height: 28),
 
-            // ── Journal ───────────────────────────────────────────
+            // ── 3. General (StoryPad Hub) ────────────────────────
+            Text(
+              AppLocalizations.tr(custom.localeCode, 'general'),
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Card(
+              margin: EdgeInsets.zero,
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const AnimatedGifIcon(
+                      AppGifIcons.customizations,
+                      size: 30,
+                      circular: true,
+                      padding: 2,
+                      fallbackIcon: Icons.palette_outlined,
+                    ),
+                    title: Text(
+                      AppLocalizations.tr(custom.localeCode, 'customizations'),
+                    ),
+                    subtitle: const Text(
+                      'Theme, color seed, app icon, fonts, day colors, shortcuts',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push(RouteNames.customizations),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const AnimatedGifIcon(
+                      AppGifIcons.dataBackup,
+                      size: 30,
+                      circular: true,
+                      padding: 2,
+                      fallbackIcon: Icons.cloud_done_outlined,
+                    ),
+                    title: Text(
+                      AppLocalizations.tr(custom.localeCode, 'data_backup'),
+                    ),
+                    subtitle: const Text(
+                      'Google Drive snapshots, media upload policy, export & vault',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push(RouteNames.dataBackup),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const AnimatedGifIcon(
+                      AppGifIcons.storageManagement,
+                      size: 30,
+                      circular: true,
+                      padding: 2,
+                      fallbackIcon: Icons.sd_storage_outlined,
+                    ),
+                    title: Text(
+                      AppLocalizations.tr(
+                        custom.localeCode,
+                        'storage_management',
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Local media, cache & Google Drive quota',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push(RouteNames.storageManagement),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const AnimatedGifIcon(
+                      AppGifIcons.language,
+                      size: 30,
+                      circular: true,
+                      padding: 2,
+                      fallbackIcon: Icons.translate_rounded,
+                    ),
+                    title: Text(
+                      AppLocalizations.tr(custom.localeCode, 'language'),
+                    ),
+                    subtitle: Text(
+                      '${langOption.nativeName} (${langOption.englishName})',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push(RouteNames.languagePicker),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const AnimatedGifIcon(
+                      AppGifIcons.reminder,
+                      size: 30,
+                      circular: true,
+                      padding: 2,
+                      fallbackIcon: Icons.notifications_active_outlined,
+                    ),
+                    title: Text(
+                      AppLocalizations.tr(custom.localeCode, 'reminders'),
+                    ),
+                    subtitle: const Text(
+                      'Daily writing, On This Day & Gratitude Jar',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push(RouteNames.reminders),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 28),
+
+            // ── 4. Journal ────────────────────────────────────────
             Text('Journal', style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
             Card(
               margin: EdgeInsets.zero,
               child: ListTile(
-                leading: const Icon(Icons.category_outlined),
+                leading: const AnimatedGifIcon(
+                  AppGifIcons.categoriesMood,
+                  size: 30,
+                  circular: true,
+                  padding: 2,
+                  fallbackIcon: Icons.category_outlined,
+                ),
                 title: const Text('Categories & Moods'),
                 subtitle: const Text('Manage your custom categories and moods'),
                 trailing: const Icon(Icons.chevron_right),
@@ -240,19 +282,30 @@ class SettingsScreen extends ConsumerWidget {
             Card(
               margin: EdgeInsets.zero,
               child: ListTile(
-                leading: const Icon(Icons.auto_awesome_outlined),
+                leading: const AnimatedGifIcon(
+                  AppGifIcons.safina,
+                  size: 30,
+                  circular: true,
+                  padding: 2,
+                  fallbackIcon: Icons.auto_awesome_outlined,
+                ),
                 title: const Text('AI Assistant'),
                 subtitle: const Text('Configure your AI provider & API keys'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.push(RouteNames.aiSettings),
               ),
             ),
-
             const SizedBox(height: 12),
             Card(
               margin: EdgeInsets.zero,
               child: ListTile(
-                leading: const Icon(Icons.delete_outline),
+                leading: const AnimatedGifIcon(
+                  AppGifIcons.recentlyDeleted,
+                  size: 30,
+                  circular: true,
+                  padding: 2,
+                  fallbackIcon: Icons.delete_outline,
+                ),
                 title: const Text('Recently Deleted'),
                 subtitle: const Text('Restore or permanently delete entries'),
                 trailing: const Icon(Icons.chevron_right),
@@ -263,7 +316,13 @@ class SettingsScreen extends ConsumerWidget {
             Card(
               margin: EdgeInsets.zero,
               child: ListTile(
-                leading: const Icon(Icons.file_download_outlined),
+                leading: const AnimatedGifIcon(
+                  AppGifIcons.importExports,
+                  size: 30,
+                  circular: true,
+                  padding: 2,
+                  fallbackIcon: Icons.file_download_outlined,
+                ),
                 title: const Text('Export Diary'),
                 subtitle: const Text('PDF, Markdown, TXT, JSON'),
                 trailing: const Icon(Icons.chevron_right),
@@ -274,7 +333,13 @@ class SettingsScreen extends ConsumerWidget {
             Card(
               margin: EdgeInsets.zero,
               child: ListTile(
-                leading: const Icon(Icons.lock_outline),
+                leading: const AnimatedGifIcon(
+                  AppGifIcons.securityPrivacy,
+                  size: 30,
+                  circular: true,
+                  padding: 2,
+                  fallbackIcon: Icons.lock_outline,
+                ),
                 title: const Text('Security & Privacy'),
                 subtitle: const Text('App Lock PIN and privacy settings'),
                 trailing: const Icon(Icons.chevron_right),
@@ -285,18 +350,29 @@ class SettingsScreen extends ConsumerWidget {
             Card(
               margin: EdgeInsets.zero,
               child: ListTile(
-                leading: const Icon(Icons.help_outline_rounded),
+                leading: const AnimatedGifIcon(
+                  AppGifIcons.featureGuide,
+                  size: 30,
+                  circular: true,
+                  padding: 2,
+                  fallbackIcon: Icons.help_outline_rounded,
+                ),
                 title: const Text('Features Guide'),
-                subtitle: const Text('Detailed guide to all icons, features, and tools'),
+                subtitle: const Text(
+                  'Detailed guide to all icons, features, and tools',
+                ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.push(RouteNames.featuresGuide),
               ),
             ),
 
-            const SizedBox(height: 32),
+            const SizedBox(height: 28),
 
-            // ── Developer & Support (Req 6) ──────────────────────
-            Text('About Developer & Support', style: theme.textTheme.titleMedium),
+            // ── 5. About Developer & Support ─────────────────────
+            Text(
+              'About Developer & Support',
+              style: theme.textTheme.titleMedium,
+            ),
             const SizedBox(height: 8),
             Card(
               margin: EdgeInsets.zero,
@@ -307,13 +383,12 @@ class SettingsScreen extends ConsumerWidget {
                   children: [
                     Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primary.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(Icons.code_rounded, color: theme.colorScheme.primary),
+                        const AnimatedGifIcon(
+                          AppGifIcons.aboutDeveloper,
+                          size: 40,
+                          circular: true,
+                          padding: 4,
+                          fallbackIcon: Icons.code_rounded,
                         ),
                         const SizedBox(width: 14),
                         Expanded(
@@ -370,7 +445,11 @@ class SettingsScreen extends ConsumerWidget {
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Row(
                           children: [
-                            Icon(Icons.email_outlined, size: 18, color: theme.colorScheme.primary),
+                            Icon(
+                              Icons.email_outlined,
+                              size: 18,
+                              color: theme.colorScheme.primary,
+                            ),
                             const SizedBox(width: 8),
                             Text(
                               'awabbhammad8@gmail.com',
@@ -391,30 +470,44 @@ class SettingsScreen extends ConsumerWidget {
                         onPressed: () async {
                           final uri = Uri.parse('https://aurlabs.online/');
                           if (await canLaunchUrl(uri)) {
-                            await launchUrl(uri, mode: LaunchMode.externalApplication);
+                            await launchUrl(
+                              uri,
+                              mode: LaunchMode.externalApplication,
+                            );
                           }
                         },
                         icon: const Icon(Icons.language_rounded, size: 18),
-                        label: const Text('Download More Software from AUR LABs'),
+                        label: const Text(
+                          'Download More Software from AUR LABs',
+                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                        color: theme.colorScheme.surfaceContainerHighest
+                            .withValues(alpha: 0.5),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.5)),
+                        border: Border.all(
+                          color: theme.dividerColor.withValues(alpha: 0.5),
+                        ),
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.bug_report_outlined, size: 18, color: theme.colorScheme.secondary),
+                          Icon(
+                            Icons.bug_report_outlined,
+                            size: 18,
+                            color: theme.colorScheme.secondary,
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               'Agar aap ko koi bug ya masla nazar aaye to us ki report karein. Mumkin ho to maslay ka screenshot attach karke email ke zariye bhejein.',
-                              style: theme.textTheme.bodySmall?.copyWith(height: 1.4),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                height: 1.4,
+                              ),
                             ),
                           ),
                         ],

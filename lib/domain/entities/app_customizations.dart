@@ -34,25 +34,21 @@ enum AppFontWeightOption {
 }
 
 enum AppIconStyle {
-  classic('Classic Leather', '📔', Color(0xFF7B4A2E)),
-  botanical('Botanical Sage', '🌿', Color(0xFF3E7B52)),
-  midnight('Midnight Ink', '🌙', Color(0xFF2E3B6E)),
-  golden('Aurelia Gold', '✨', Color(0xFFC58B2B)),
-  custom01('Custom Icon 1', '🎨', Color(0xFF8C5328), 'assets/app_icons/icon_01.png'),
-  custom02('Custom Icon 2', '🎨', Color(0xFF6B4C35), 'assets/app_icons/icon_02.png'),
-  custom03('Custom Icon 3', '🎨', Color(0xFF5A3E2B), 'assets/app_icons/icon_03.png'),
-  custom04('Custom Icon 4', '🎨', Color(0xFF7A5230), 'assets/app_icons/icon_04.png'),
-  custom05('Custom Icon 5', '🎨', Color(0xFF3E6B52), 'assets/app_icons/icon_05.png'),
-  custom06('Custom Icon 6', '🎨', Color(0xFF2D5A47), 'assets/app_icons/icon_06.png'),
-  custom07('Custom Icon 7', '🎨', Color(0xFF4A7B63), 'assets/app_icons/icon_07.png'),
-  custom08('Custom Icon 8', '🎨', Color(0xFF2E5266), 'assets/app_icons/icon_08.png'),
-  custom09('Custom Icon 9', '🎨', Color(0xFF3B4D7A), 'assets/app_icons/icon_09.png'),
-  custom10('Custom Icon 10', '🎨', Color(0xFF4C3B7A), 'assets/app_icons/icon_10.png'),
-  custom11('Custom Icon 11', '🎨', Color(0xFF6A3E7A), 'assets/app_icons/icon_11.png'),
-  custom12('Custom Icon 12', '🎨', Color(0xFF8C3B5A), 'assets/app_icons/icon_12.png'),
-  custom13('Custom Icon 13', '🎨', Color(0xFFA64B3A), 'assets/app_icons/icon_13.png'),
-  custom14('Custom Icon 14', '🎨', Color(0xFFB87333), 'assets/app_icons/icon_14.png'),
-  custom15('Custom Icon 15', '🎨', Color(0xFFC59B2B), 'assets/app_icons/icon_15.png');
+  custom01('Icon 1', '🎨', Color(0xFF8C5328), 'assets/app_icons/icon_01.png'),
+  custom02('Icon 2', '🎨', Color(0xFF6B4C35), 'assets/app_icons/icon_02.png'),
+  custom03('Icon 3', '🎨', Color(0xFF5A3E2B), 'assets/app_icons/icon_03.png'),
+  custom04('Icon 4', '🎨', Color(0xFF7A5230), 'assets/app_icons/icon_04.png'),
+  custom05('Icon 5', '🎨', Color(0xFF3E6B52), 'assets/app_icons/icon_05.png'),
+  custom06('Icon 6', '🎨', Color(0xFF2D5A47), 'assets/app_icons/icon_06.png'),
+  custom07('Icon 7', '🎨', Color(0xFF4A7B63), 'assets/app_icons/icon_07.png'),
+  custom08('Icon 8', '🎨', Color(0xFF2E5266), 'assets/app_icons/icon_08.png'),
+  custom09('Icon 9', '🎨', Color(0xFF3B4D7A), 'assets/app_icons/icon_09.png'),
+  custom10('Icon 10', '🎨', Color(0xFF4C3B7A), 'assets/app_icons/icon_10.png'),
+  custom11('Icon 11', '🎨', Color(0xFF6A3E7A), 'assets/app_icons/icon_11.png'),
+  custom12('Icon 12', '🎨', Color(0xFF8C3B5A), 'assets/app_icons/icon_12.png'),
+  custom13('Icon 13', '🎨', Color(0xFFA64B3A), 'assets/app_icons/icon_13.png'),
+  custom14('Icon 14', '🎨', Color(0xFFB87333), 'assets/app_icons/icon_14.png'),
+  custom15('Icon 15', '🎨', Color(0xFFC59B2B), 'assets/app_icons/icon_15.png');
 
   const AppIconStyle(this.label, this.emoji, this.accentColor, [this.previewAsset]);
   final String label;
@@ -108,7 +104,7 @@ enum HomeQuickShortcut {
 class AppCustomizations {
   const AppCustomizations({
     this.colorSeedValue,
-    this.appIcon = AppIconStyle.classic,
+    this.appIcon = AppIconStyle.custom01,
     this.customAppName = 'Dear Diary',
     this.fontScale = AppFontScale.medium,
     this.fontFamily = AppFontFamilyOption.serif,
@@ -239,7 +235,7 @@ class AppCustomizations {
       };
 
   factory AppCustomizations.fromJson(Map<String, dynamic> json) {
-    AppIconStyle icon = AppIconStyle.classic;
+    AppIconStyle icon = AppIconStyle.custom01;
     AppFontScale scale = AppFontScale.medium;
     AppFontFamilyOption family = AppFontFamilyOption.serif;
     AppFontWeightOption weight = AppFontWeightOption.regular;

@@ -28,8 +28,8 @@ import '../../widgets/relax_sounds_sheet.dart';
 import '../../widgets/streak_flame_badge.dart';
 import '../../widgets/writing_templates_sheet.dart';
 
-/// Home timeline screen: greeting, calm quick actions, and today's entries
-/// with long-press multi-select batch actions.
+/// Home timeline screen: simple clean greeting, floating quick actions,
+/// round icon-only write button, and today's entries with batch selection.
 class TodayScreen extends ConsumerStatefulWidget {
   const TodayScreen({super.key});
 
@@ -39,6 +39,7 @@ class TodayScreen extends ConsumerStatefulWidget {
 
 class _TodayScreenState extends ConsumerState<TodayScreen> {
   final _timelineScroll = ScrollController();
+
   @override
   void dispose() {
     _timelineScroll.dispose();
@@ -175,8 +176,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         : '${DiaryDateFormat.greeting(now)}, $name';
 
     final entries = ref.watch(todayEntriesProvider);
-    // Including soft-deleted items — entries always resolve their
-    // category/mood names, even after a deletion (Task 07).
     final displayCategories =
         ref.watch(displayCategoriesProvider).value ?? const <Category>[];
     final displayMoods =
@@ -228,7 +227,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           IconButton(
             icon: const AnimatedGifIcon(
               AppGifIcons.music,
-              size: 26,
+              size: 28,
+              circular: true,
+              padding: 3,
               fallbackIcon: Icons.music_note_rounded,
             ),
             tooltip: 'Relaxing Sounds',
@@ -237,7 +238,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           IconButton(
             icon: const AnimatedGifIcon(
               AppGifIcons.search,
-              size: 26,
+              size: 28,
+              circular: true,
+              padding: 3,
               fallbackIcon: Icons.search_rounded,
             ),
             tooltip: 'Search Memories',
@@ -255,7 +258,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           IconButton(
             icon: const AnimatedGifIcon(
               AppGifIcons.settings,
-              size: 26,
+              size: 28,
+              circular: true,
+              padding: 3,
               fallbackIcon: Icons.settings_outlined,
             ),
             tooltip: 'Settings',
@@ -265,41 +270,50 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       ),
       floatingActionButton: _isSelecting
           ? null
-          : Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: theme.colorScheme.primary.withValues(alpha: isDark ? 0.45 : 0.28),
-                    blurRadius: 14,
-                    offset: const Offset(0, 6),
+          : Tooltip(
+              message: 'Write',
+              child: Container(
+                width: 58,
+                height: 58,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white,
+                  border: Border.all(
+                    color: theme.colorScheme.primary.withValues(
+                      alpha: isDark ? 0.75 : 0.45,
+                    ),
+                    width: 2.2,
                   ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                  child: FloatingActionButton.extended(
-                    elevation: 0,
-                    highlightElevation: 2,
-                    backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.90),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(
-                        color: Colors.white.withValues(alpha: isDark ? 0.25 : 0.70),
-                        width: 1.2,
+                  boxShadow: [
+                    BoxShadow(
+                      color: theme.colorScheme.primary.withValues(
+                        alpha: isDark ? 0.45 : 0.25,
                       ),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
                     ),
-                    onPressed: () => context.push(RouteNames.diaryNew),
-                    icon: const AnimatedGifIcon(
-                      AppGifIcons.write,
-                      size: 24,
-                      fallbackIcon: Icons.edit_outlined,
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.10),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
                     ),
-                    label: const Text(
-                      'Write',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                  ],
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  shape: const CircleBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => context.push(RouteNames.diaryNew),
+                    child: const Center(
+                      child: AnimatedGifIcon(
+                        AppGifIcons.write,
+                        size: 40,
+                        circular: true,
+                        padding: 4,
+                        fallbackIcon: Icons.edit_outlined,
+                      ),
                     ),
                   ),
                 ),
@@ -358,32 +372,32 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                 controller: _timelineScroll,
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 140),
                 children: [
+                  // ── Simple, Clean Greeting Header ────────────────────
                   Semantics(
                     header: true,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(20),
-                        image: const DecorationImage(
-                          image: AssetImage('assets/images/diary_display.jpg'),
-                          fit: BoxFit.cover, alignment: Alignment.centerRight,
-                        ),
-                      ),
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 136),
-                        padding: const EdgeInsets.all(22),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(20),
-                          gradient: const LinearGradient(colors: [Color(0xED271F19), Color(0xAB34271F), Color(0x4034271F)]),
-                        ),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.end, children: [
-                          Text(DiaryDateFormat.longDate(now), style: theme.textTheme.labelLarge?.copyWith(color: const Color(0xFFF3DFBD))),
-                          const SizedBox(height: 6),
-                          Text(greeting, style: theme.textTheme.headlineMedium?.copyWith(color: Colors.white, fontFamily: 'serif')),
-                        ]),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 4, bottom: 2),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            greeting,
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            DiaryDateFormat.longDate(now),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
 
                   // ── On This Day Memories ──────────────────────────────
                   if (onThisDayMemories.isNotEmpty)
@@ -393,202 +407,206 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     ),
 
                   // ── Today's entries ──────────────────────────────────
-            Text("TODAY'S ENTRIES", style: theme.textTheme.labelLarge),
-            const SizedBox(height: 10),
-            entries.when(
-              loading: () => const AppLoading(),
-              error: (_, __) => AppError(
-                message: "Couldn't load today's entries.",
-                onRetry: () => ref.invalidate(todayEntriesProvider),
-              ),
-              data: (list) {
-                if (list.isEmpty) {
-                  return ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 28,
-                          horizontal: 20,
-                        ),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              isDark
-                                  ? Colors.white.withValues(alpha: 0.08)
-                                  : Colors.white.withValues(alpha: 0.82),
-                              isDark
-                                  ? Colors.white.withValues(alpha: 0.03)
-                                  : Colors.white.withValues(alpha: 0.65),
-                            ],
-                          ),
+                  Text("TODAY'S ENTRIES", style: theme.textTheme.labelLarge),
+                  const SizedBox(height: 10),
+                  entries.when(
+                    loading: () => const AppLoading(),
+                    error: (_, __) => AppError(
+                      message: "Couldn't load today's entries.",
+                      onRetry: () => ref.invalidate(todayEntriesProvider),
+                    ),
+                    data: (list) {
+                      if (list.isEmpty) {
+                        return ClipRRect(
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.12)
-                                : Colors.white.withValues(alpha: 0.85),
-                            width: 1.2,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: isDark
-                                  ? Colors.black.withValues(alpha: 0.35)
-                                  : const Color(0xFFD6C8B5)
-                                      .withValues(alpha: 0.40),
-                              blurRadius: 14,
-                              offset: const Offset(0, 5),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const AnimatedGifIcon(
-                              AppGifIcons.bookOnHomeScreen,
-                              size: 72,
-                              fallbackIcon: Icons.auto_stories_outlined,
-                            ),
-                            const SizedBox(height: 14),
-                            Text(
-                              'No memories yet.\nEvery great story starts with one page.',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                                height: 1.4,
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 28,
+                                horizontal: 20,
+                              ),
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    isDark
+                                        ? Colors.white.withValues(alpha: 0.08)
+                                        : Colors.white.withValues(alpha: 0.82),
+                                    isDark
+                                        ? Colors.white.withValues(alpha: 0.03)
+                                        : Colors.white.withValues(alpha: 0.65),
+                                  ],
+                                ),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.12)
+                                      : Colors.white.withValues(alpha: 0.85),
+                                  width: 1.2,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: isDark
+                                        ? Colors.black.withValues(alpha: 0.35)
+                                        : const Color(0xFFD6C8B5)
+                                            .withValues(alpha: 0.40),
+                                    blurRadius: 14,
+                                    offset: const Offset(0, 5),
+                                  ),
+                                ],
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const AnimatedGifIcon(
+                                    AppGifIcons.bookOnHomeScreen,
+                                    size: 72,
+                                    circular: true,
+                                    padding: 6,
+                                    fallbackIcon: Icons.auto_stories_outlined,
+                                  ),
+                                  const SizedBox(height: 14),
+                                  Text(
+                                    'No memories yet.\nEvery great story starts with one page.',
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 20),
+                                  Wrap(
+                                    alignment: WrapAlignment.center,
+                                    spacing: 12,
+                                    runSpacing: 10,
+                                    children: [
+                                      FilledButton.icon(
+                                        style: FilledButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 18,
+                                            vertical: 12,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(14),
+                                          ),
+                                          elevation: 2,
+                                        ),
+                                        onPressed: () =>
+                                            context.push(RouteNames.diaryNew),
+                                        icon: const AnimatedGifIcon(
+                                          AppGifIcons.write,
+                                          size: 22,
+                                          circular: true,
+                                          padding: 2,
+                                          fallbackIcon: Icons.edit_outlined,
+                                        ),
+                                        label: const Text("Write Today's Entry"),
+                                      ),
+                                      FilledButton.tonalIcon(
+                                        style: FilledButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                            vertical: 12,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(14),
+                                          ),
+                                        ),
+                                        onPressed: () async {
+                                          final tpl = await showWritingTemplatesSheet(
+                                            context,
+                                          );
+                                          if (tpl != null && context.mounted) {
+                                            final uri = Uri(
+                                              path: RouteNames.diaryNew,
+                                              queryParameters: {
+                                                'title': tpl.defaultEntryTitle.isEmpty
+                                                    ? tpl.title
+                                                    : tpl.defaultEntryTitle,
+                                                'content': tpl.bodyPrompt,
+                                              },
+                                            );
+                                            context.push(uri.toString());
+                                          }
+                                        },
+                                        icon: const Icon(
+                                          Icons.auto_stories_rounded,
+                                          size: 20,
+                                        ),
+                                        label: const Text('Browse Templates'),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 20),
-                            Wrap(
-                              alignment: WrapAlignment.center,
-                              spacing: 12,
-                              runSpacing: 10,
-                              children: [
-                                FilledButton.icon(
-                                  style: FilledButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 18,
-                                      vertical: 12,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                    elevation: 2,
-                                  ),
-                                  onPressed: () =>
-                                      context.push(RouteNames.diaryNew),
-                                  icon: const AnimatedGifIcon(
-                                    AppGifIcons.write,
-                                    size: 22,
-                                    fallbackIcon: Icons.edit_outlined,
-                                  ),
-                                  label: const Text("Write Today's Entry"),
-                                ),
-                                FilledButton.tonalIcon(
-                                  style: FilledButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 12,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                  ),
-                                  onPressed: () async {
-                                    final tpl = await showWritingTemplatesSheet(
-                                      context,
-                                    );
-                                    if (tpl != null && context.mounted) {
-                                      final uri = Uri(
-                                        path: RouteNames.diaryNew,
-                                        queryParameters: {
-                                          'title': tpl.defaultEntryTitle.isEmpty
-                                              ? tpl.title
-                                              : tpl.defaultEntryTitle,
-                                          'content': tpl.bodyPrompt,
-                                        },
-                                      );
-                                      context.push(uri.toString());
-                                    }
-                                  },
-                                  icon: const Icon(
-                                    Icons.auto_stories_rounded,
-                                    size: 20,
-                                  ),
-                                  label: const Text('Browse Templates'),
-                                ),
-                              ],
+                          ),
+                        );
+                      }
+                      return Column(
+                        children: [
+                          for (final entry in list)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: EntryCard(
+                                entry: entry,
+                                category:
+                                    _categoryOf(displayCategories, entry.categoryId),
+                                mood: _moodOf(displayMoods, entry.moodId),
+                                selected: _selectedIds.contains(entry.id),
+                                selectionMode: _isSelecting,
+                                onLongPress: () => _toggleSelection(entry.id),
+                                onTap: () => _isSelecting
+                                    ? _toggleSelection(entry.id)
+                                    : context.push(
+                                        RouteNames.diaryEntryPath(entry.id),
+                                      ),
+                              ),
                             ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }
-                return Column(
-                  children: [
-                    for (final entry in list)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: EntryCard(
-                          entry: entry,
-                          category:
-                              _categoryOf(displayCategories, entry.categoryId),
-                          mood: _moodOf(displayMoods, entry.moodId),
-                          selected: _selectedIds.contains(entry.id),
-                          selectionMode: _isSelecting,
-                          onLongPress: () => _toggleSelection(entry.id),
-                          onTap: () => _isSelecting
-                              ? _toggleSelection(entry.id)
-                              : context.push(
-                                  RouteNames.diaryEntryPath(entry.id),
-                                ),
-                        ),
-                      ),
-                  ],
-                );
-              },
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
+            if (!_isSelecting && activeShortcuts.isNotEmpty)
+              Positioned(
+                left: 14,
+                bottom: 16,
+                child: _HomeSideQuickButtons(
+                  shortcuts: activeShortcuts,
+                  onTapShortcut: (shortcut) {
+                    switch (shortcut) {
+                      case HomeQuickShortcut.gratitudeJar:
+                        context.push(RouteNames.gratitude);
+                      case HomeQuickShortcut.timeCapsules:
+                        context.push(RouteNames.timeCapsules);
+                      case HomeQuickShortcut.aiInsights:
+                        context.push(RouteNames.analysis);
+                      case HomeQuickShortcut.visitedMap:
+                        context.push(RouteNames.footsteps);
+                      case HomeQuickShortcut.voiceJournal:
+                        context.push(RouteNames.voiceJournal);
+                      case HomeQuickShortcut.waxSeal:
+                        context.push(RouteNames.waxSealWorkshop);
+                      case HomeQuickShortcut.relaxSounds:
+                        showRelaxSoundsSheet(context);
+                    }
+                  },
+                ),
+              ),
           ],
         ),
       ),
-      if (!_isSelecting && activeShortcuts.isNotEmpty)
-        Positioned(
-          left: 14,
-          bottom: 20,
-          child: _HomeSideQuickButtons(
-            shortcuts: activeShortcuts,
-            onTapShortcut: (shortcut) {
-              switch (shortcut) {
-                case HomeQuickShortcut.gratitudeJar:
-                  context.push(RouteNames.gratitude);
-                case HomeQuickShortcut.timeCapsules:
-                  context.push(RouteNames.timeCapsules);
-                case HomeQuickShortcut.aiInsights:
-                  context.push(RouteNames.analysis);
-                case HomeQuickShortcut.visitedMap:
-                  context.push(RouteNames.footsteps);
-                case HomeQuickShortcut.voiceJournal:
-                  context.push(RouteNames.voiceJournal);
-                case HomeQuickShortcut.waxSeal:
-                  context.push(RouteNames.waxSealWorkshop);
-                case HomeQuickShortcut.relaxSounds:
-                  showRelaxSoundsSheet(context);
-              }
-            },
-          ),
-        ),
-    ],
-  ),
-),
     );
   }
 }
 
-/// Minimal vertical stack of small circular quick-action buttons on the left
-/// side of the Home timeline, driven by [AppCustomizations.homeShortcuts].
+/// Vertical stack of circular quick-action buttons on the left side of Home,
+/// where every icon fits seamlessly onto a uniform white circular surface.
 class _HomeSideQuickButtons extends StatelessWidget {
   const _HomeSideQuickButtons({
     required this.shortcuts,
@@ -612,12 +630,9 @@ class _HomeSideQuickButtons extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final bg = isDark
-        ? const Color(0xFF26211D).withValues(alpha: 0.70)
-        : Colors.white.withValues(alpha: 0.75);
     final border = isDark
-        ? Colors.white.withValues(alpha: 0.16)
-        : Colors.white.withValues(alpha: 0.85);
+        ? Colors.white.withValues(alpha: 0.35)
+        : const Color(0xFFE2D4C0);
     final maxH = (MediaQuery.sizeOf(context).height * 0.50).clamp(150.0, 420.0);
 
     return ConstrainedBox(
@@ -634,7 +649,6 @@ class _HomeSideQuickButtons extends StatelessWidget {
                 iconColor: shortcuts[i] == HomeQuickShortcut.aiInsights
                     ? theme.colorScheme.primary
                     : shortcuts[i].accentColor,
-                bgColor: bg,
                 borderColor: border,
                 onTap: () => onTapShortcut(shortcuts[i]),
               ),
@@ -650,7 +664,6 @@ class _MiniRoundSideButton extends StatefulWidget {
   const _MiniRoundSideButton({
     required this.tooltip,
     required this.assetPath,
-    required this.bgColor,
     required this.borderColor,
     required this.onTap,
     this.iconColor,
@@ -659,7 +672,6 @@ class _MiniRoundSideButton extends StatefulWidget {
   final String tooltip;
   final String assetPath;
   final Color? iconColor;
-  final Color bgColor;
   final Color borderColor;
   final VoidCallback onTap;
 
@@ -680,9 +692,9 @@ class _MiniRoundSideButtonState extends State<_MiniRoundSideButton>
       duration: const Duration(milliseconds: 380),
     );
     _scale = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.84), weight: 35),
-      TweenSequenceItem(tween: Tween(begin: 0.84, end: 1.14), weight: 40),
-      TweenSequenceItem(tween: Tween(begin: 1.14, end: 1.0), weight: 25),
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.86), weight: 35),
+      TweenSequenceItem(tween: Tween(begin: 0.86, end: 1.12), weight: 40),
+      TweenSequenceItem(tween: Tween(begin: 1.12, end: 1.0), weight: 25),
     ]).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOut));
   }
 
@@ -705,39 +717,33 @@ class _MiniRoundSideButtonState extends State<_MiniRoundSideButton>
           height: 44,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
+            color: Colors.white,
+            border: Border.all(color: widget.borderColor, width: 1.5),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.40 : 0.12),
+                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.14),
                 blurRadius: 8,
                 offset: const Offset(0, 3),
               ),
             ],
           ),
-          child: ClipOval(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: Container(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: widget.bgColor,
-                  border: Border.all(color: widget.borderColor, width: 1.2),
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () {
-                      _ctrl.forward(from: 0.0);
-                      widget.onTap();
-                    },
-                    child: Center(
-                      child: AnimatedGifIcon(
-                        widget.assetPath,
-                        size: 26,
-                        fallbackColor: widget.iconColor,
-                      ),
-                    ),
-                  ),
+          child: Material(
+            color: Colors.transparent,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () {
+                _ctrl.forward(from: 0.0);
+                widget.onTap();
+              },
+              child: Center(
+                child: AnimatedGifIcon(
+                  widget.assetPath,
+                  size: 34,
+                  circular: true,
+                  padding: 3,
+                  fallbackColor: widget.iconColor,
                 ),
               ),
             ),

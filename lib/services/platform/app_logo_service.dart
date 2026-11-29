@@ -15,11 +15,7 @@ class AppLogoService {
       MethodChannel('com.yourname.deardiary/app_logo');
 
   String? _aliasFor(AppIconStyle style) => switch (style) {
-        AppIconStyle.classic => null,
-        AppIconStyle.botanical => 'com.yourname.deardiary.MainActivityBotanical',
-        AppIconStyle.midnight => 'com.yourname.deardiary.MainActivityMidnight',
-        AppIconStyle.golden => 'com.yourname.deardiary.MainActivityGolden',
-        AppIconStyle.custom01 => 'com.yourname.deardiary.MainActivityCustom01',
+        AppIconStyle.custom01 => null,
         AppIconStyle.custom02 => 'com.yourname.deardiary.MainActivityCustom02',
         AppIconStyle.custom03 => 'com.yourname.deardiary.MainActivityCustom03',
         AppIconStyle.custom04 => 'com.yourname.deardiary.MainActivityCustom04',

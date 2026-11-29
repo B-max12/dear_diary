@@ -191,6 +191,12 @@ const NavItem navSettings = NavItem(
   icon: Icons.settings_outlined,
   selectedIcon: Icons.settings,
 );
+const NavItem navCategories = NavItem(
+  route: RouteNames.categories,
+  label: 'Categories & Moods',
+  icon: Icons.category_outlined,
+  selectedIcon: Icons.category,
+);
 
 const NavItem navWaxSeal = NavItem(
   route: RouteNames.waxSealWorkshop,
@@ -229,31 +235,66 @@ const NavItem navArchivalTimeline = NavItem(
   selectedIcon: Icons.history_edu,
 );
 
-/// Grouped navigation section for the calm "More" sheet & desktop sidebar.
+/// Grouped navigation section for the 2-step category "More" sheet & sidebar.
 class NavSection {
   const NavSection({required this.title, required this.items});
   final String title;
   final List<NavItem> items;
 }
 
-/// Calm, StoryPad-inspired grouped sections (replaces the 28-item flat list).
+/// 4 clean StoryPad-inspired categories wrapping all journal options cleanly.
 const List<NavSection> navSections = [
-  NavSection(title: 'Write & reflect', items: [
-    navToday, navDiary, navTemplates, navVoiceJournal, navDreams, navAI, navReflection,
-  ]),
-  NavSection(title: 'Browse memories', items: [
-    navCalendar, navArchivalTimeline, navPhotos, navAudio, navVideos, navFootsteps,
-  ]),
-  NavSection(title: 'Keepsakes', items: [
-    navGratitude, navTimeCapsules, navLetters, navWaxSeal, navRelationships,
-  ]),
-  NavSection(title: 'Patterns & routines', items: [
-    navInsightsHub, navStatistics, navMoodIntelligence, navEmotionArc, navTimeMirror,
-    navLifeCorrelator, navWrapped, navSundaySummary, navDailyRituals, navRoutine,
-  ]),
-  NavSection(title: 'Tools & settings', items: [
-    navReminders, navContacts, navBankVault, navSettings, navFeaturesGuide,
-  ]),
+  NavSection(
+    title: 'Journal & Memories',
+    items: [
+      navDiary,
+      navTemplates,
+      navVoiceJournal,
+      navDreams,
+      navArchivalTimeline,
+      navPhotos,
+      navAudio,
+      navVideos,
+      navFootsteps,
+    ],
+  ),
+  NavSection(
+    title: 'Insights & Rituals',
+    items: [
+      navInsightsHub,
+      navStatistics,
+      navMoodIntelligence,
+      navEmotionArc,
+      navTimeMirror,
+      navLifeCorrelator,
+      navWrapped,
+      navSundaySummary,
+      navDailyRituals,
+      navRoutine,
+      navReflection,
+    ],
+  ),
+  NavSection(
+    title: 'Keepsakes',
+    items: [
+      navGratitude,
+      navTimeCapsules,
+      navLetters,
+      navWaxSeal,
+      navRelationships,
+    ],
+  ),
+  NavSection(
+    title: 'Tools & Privacy',
+    items: [
+      navReminders,
+      navContacts,
+      navBankVault,
+      navCategories,
+      navSettings,
+      navFeaturesGuide,
+    ],
+  ),
 ];
 
 /// Full navigation list — kept complete so ShellRoute registers every route.
@@ -261,6 +302,7 @@ const List<NavItem> allNavItems = [
   navToday,
   navCalendar,
   navDiary,
+  navTemplates,
   navInsightsHub,
   navDailyRituals,
   navMoodIntelligence,
@@ -288,6 +330,7 @@ const List<NavItem> allNavItems = [
   navContacts,
   navReminders,
   navBankVault,
+  navCategories,
   navFeaturesGuide,
   navSettings,
 ];
@@ -298,4 +341,3 @@ const List<NavItem> mobileNavItems = [
   navCalendar, // shown as "Calendar"
   navAI, // shown as "Safina"
 ];
-

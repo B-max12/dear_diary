@@ -93,17 +93,20 @@ abstract final class AppGifIcons {
         '/today' => diary,
         '/diary' => diary,
         '/diary/new' => write,
-        '/templates' => diary,
+        '/templates' => bookOnHomeScreen,
         '/calendar' => calendar,
         '/categories' => categoriesMood,
         '/search' => search,
         '/photos' => picture,
         '/audio' => audio,
+        '/voice-journal' => musicNote,
         '/videos' => video,
         '/footsteps' => location,
+        '/world-map' => location,
         '/search/timeline' => archivalTimeline,
         '/wrapped' => memory,
         '/ai' => safina,
+        '/settings/ai' => safina,
         '/analysis' => aiInsight,
         '/analysis/mood-intelligence' => analysisChart,
         '/analysis/life-correlator' => analysisChart,
@@ -128,17 +131,21 @@ abstract final class AppGifIcons {
         '/settings/security' => securityPrivacy,
         '/trash' => recentlyDeleted,
         '/guide' => featureGuide,
+        '/profile' => appName,
         '/settings' => settings,
         '/settings/customizations' => customizations,
         '/settings/data-backup' => dataBackup,
         '/settings/storage' => storageManagement,
         '/settings/language' => language,
+        '/google-calendar-sync' => calendar,
+        '/gmail-digest' => letterToGod,
         '/export' => importExports,
         _ => null,
       };
 }
 
-/// Renders an animated GIF icon from [AppGifIcons] with graceful Material [Icon] fallback.
+/// Renders an animated GIF icon from [AppGifIcons] on a uniform crisp white
+/// badge (matching the GIF asset backgrounds) with graceful Material fallback.
 class AnimatedGifIcon extends StatelessWidget {
   const AnimatedGifIcon(
     this.assetPath, {
@@ -146,12 +153,18 @@ class AnimatedGifIcon extends StatelessWidget {
     this.size = 24,
     this.fallbackIcon = Icons.auto_awesome_outlined,
     this.fallbackColor,
+    this.circular = false,
+    this.padding = 2.0,
+    this.backgroundColor = Colors.white,
   });
 
   final String? assetPath;
   final double size;
   final IconData fallbackIcon;
   final Color? fallbackColor;
+  final bool circular;
+  final double padding;
+  final Color backgroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -159,18 +172,27 @@ class AnimatedGifIcon extends StatelessWidget {
     if (path == null || path.isEmpty || MediaQuery.disableAnimationsOf(context)) {
       return Icon(fallbackIcon, size: size, color: fallbackColor);
     }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(size * 0.22),
+
+    final inner = Container(
+      width: size,
+      height: size,
+      color: backgroundColor,
+      padding: EdgeInsets.all(padding),
       child: Image.asset(
         path,
-        width: size,
-        height: size,
         fit: BoxFit.contain,
         gaplessPlayback: true,
         errorBuilder: (_, __, ___) =>
-            Icon(fallbackIcon, size: size, color: fallbackColor),
+            Icon(fallbackIcon, size: size - padding * 2, color: fallbackColor),
       ),
+    );
+
+    if (circular) {
+      return ClipOval(child: inner);
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size * 0.26),
+      child: inner,
     );
   }
 }
-

@@ -172,7 +172,7 @@ void main() {
     test('serializes and deserializes all customization fields cleanly', () {
       const original = AppCustomizations(
         colorSeedValue: 0xFF8C5328,
-        appIcon: AppIconStyle.botanical,
+        appIcon: AppIconStyle.custom05,
         customAppName: 'Safina Journal',
         fontScale: AppFontScale.large,
         fontFamily: AppFontFamilyOption.mono,
@@ -192,7 +192,7 @@ void main() {
       final decoded = AppCustomizations.fromJson(json);
 
       expect(decoded.colorSeedValue, 0xFF8C5328);
-      expect(decoded.appIcon, AppIconStyle.botanical);
+      expect(decoded.appIcon, AppIconStyle.custom05);
       expect(decoded.effectiveAppName, 'Safina Journal');
       expect(decoded.fontScale, AppFontScale.large);
       expect(decoded.fontFamily, AppFontFamilyOption.mono);
