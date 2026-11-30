@@ -143,7 +143,12 @@ class GoogleAuthService {
         }
         _currentUser = null;
       }
-      final requestedScopes = scopes ?? loginScopes;
+      final isAndroid =
+          !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      // On Android (google_sign_in v7+ / Credential Manager), authenticate()
+      // should only request basic identity scopes; sensitive scopes like
+      // drive.appdata are requested via authorizationClient.authorizeScopes().
+      final requestedScopes = isAndroid ? loginScopes : (scopes ?? loginScopes);
       final account = await GoogleSignIn.instance.authenticate(
         scopeHint: requestedScopes,
       );

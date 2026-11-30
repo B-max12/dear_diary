@@ -96,6 +96,92 @@ class _DataBackupScreenState extends ConsumerState<DataBackupScreen> {
     }
   }
 
+  Future<void> _openRestoreSheet() async {
+    if (!GoogleAuthService.isSupportedPlatform) return;
+    setState(() => _busy = true);
+    try {
+      if (!GoogleAuthService.instance.isSignedIn) {
+        await GoogleAuthService.instance.signIn(
+          scopes: GoogleAuthService.driveScopes,
+        );
+      }
+      final list = await GoogleDriveBackupService.instance.listBackups();
+      if (!mounted) return;
+      setState(() => _snapshots = list);
+      if (list.isEmpty) {
+        final email = GoogleAuthService.instance.currentUser?.email ?? 'this account';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No Google Drive backups found for $email.')),
+        );
+        return;
+      }
+      await showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (ctx) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.65,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                  child: Text(
+                    'Restore from Google Drive (${list.length})',
+                    style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: list.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (_, i) {
+                      final snap = list[i];
+                      return ListTile(
+                        leading: const Icon(Icons.cloud_download_outlined),
+                        title: Text(
+                          snap.fileName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          '${DiaryDateFormat.shortDate(snap.createdAt)} · ${(snap.sizeBytes / 1024).toStringAsFixed(1)} KB',
+                        ),
+                        trailing: FilledButton.tonal(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            _restoreSnapshot(snap);
+                          },
+                          child: const Text('Restore'),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not load Drive backups: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _restoreSnapshot(DriveBackupMetadata snap) async {
     final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
       title: const Text('Restore this snapshot?'),
@@ -191,6 +277,26 @@ class _DataBackupScreenState extends ConsumerState<DataBackupScreen> {
                     child: const Text('Backup'),
                   ),
             onTap: _loadStatus,
+          ),
+          ListTile(
+            leading: const Icon(Icons.cloud_download_outlined),
+            title: const Text('Restore from Google Drive'),
+            subtitle: Text(
+              _snapshots.isNotEmpty
+                  ? '${_snapshots.length} cloud snapshot${_snapshots.length == 1 ? '' : 's'} available to restore'
+                  : 'Sign in and restore your journal, moods, photos & profile',
+            ),
+            trailing: OutlinedButton(
+              onPressed:
+                  (!_busy && GoogleAuthService.isSupportedPlatform)
+                      ? _openRestoreSheet
+                      : null,
+              child: const Text('Restore'),
+            ),
+            onTap:
+                (!_busy && GoogleAuthService.isSupportedPlatform)
+                    ? _openRestoreSheet
+                    : null,
           ),
           ListTile(
             leading: const Icon(Icons.cloud_sync_outlined),
