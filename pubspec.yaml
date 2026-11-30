@@ -1,7 +1,7 @@
 name: dear_diary
 description: "Dear Diary — Your Vintage Journal. A private, offline-first personal diary."
 publish_to: "none"
-version: 6.0.0+6
+version: 6.0.2+8
 
 environment:
   sdk: ">=3.4.0 <4.0.0"

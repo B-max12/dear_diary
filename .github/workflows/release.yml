@@ -26,12 +26,14 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.version.outputs.tag }}
+      build_name: ${{ steps.version.outputs.build_name }}
+      build_number: ${{ steps.version.outputs.build_number }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Determine release tag (auto-increment on main)
+      - name: Determine release tag & app version (auto-increment on main)
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
@@ -39,61 +41,64 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
         run: |
-          TAG=$(python3 - <<'PY'
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os, re, subprocess
 
           input_tag = os.environ.get("INPUT_TAG", "").strip()
           ref_type = os.environ.get("REF_TYPE", "")
           ref_name = os.environ.get("REF_NAME", "")
 
-          if input_tag:
-              print(input_tag)
-              raise SystemExit(0)
-
-          if ref_type == "tag" and ref_name:
-              print(ref_name)
-              raise SystemExit(0)
-
-          # Read base MAJOR.MINOR.PATCH from pubspec.yaml
+          # Read base MAJOR.MINOR.PATCH+BUILD from pubspec.yaml
           with open("pubspec.yaml", "r", encoding="utf-8") as f:
               text = f.read()
-          m = re.search(r"^version:\s*([0-9]+)\.([0-9]+)\.([0-9]+)", text, re.M)
+          m = re.search(r"^version:\s*([0-9]+)\.([0-9]+)\.([0-9]+)(?:\+([0-9]+))?", text, re.M)
           if not m:
               raise SystemExit("Could not parse version from pubspec.yaml")
           major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
+          base_build = int(m.group(4)) if m.group(4) else 1
           base_tag = f"v{major}.{minor}.{patch}"
 
-          # Gather all existing git tags and GitHub releases
-          existing = set()
-          git_tags = subprocess.check_output(["git", "tag", "--list", "v*"], text=True).splitlines()
-          existing.update(t.strip() for t in git_tags if t.strip())
-          try:
-              rel_json = subprocess.check_output(
-                  ["gh", "release", "list", "--limit", "100", "--json", "tagName"],
-                  text=True,
-              )
-              for r in json.loads(rel_json):
-                  if r.get("tagName"):
-                      existing.add(r["tagName"])
-          except Exception:
-              pass
+          if input_tag:
+              tag = input_tag
+              build_num = base_build
+          elif ref_type == "tag" and ref_name:
+              tag = ref_name
+              build_num = base_build
+          else:
+              existing = set()
+              git_tags = subprocess.check_output(["git", "tag", "--list", "v*"], text=True).splitlines()
+              existing.update(t.strip() for t in git_tags if t.strip())
+              try:
+                  rel_json = subprocess.check_output(
+                      ["gh", "release", "list", "--limit", "100", "--json", "tagName"],
+                      text=True,
+                  )
+                  for r in json.loads(rel_json):
+                      if r.get("tagName"):
+                          existing.add(r["tagName"])
+              except Exception:
+                  pass
 
-          if base_tag not in existing:
-              print(base_tag)
-              raise SystemExit(0)
+              if base_tag not in existing:
+                  tag = base_tag
+                  build_num = base_build
+              else:
+                  pattern = re.compile(rf"^v{major}\.{minor}\.([0-9]+)$")
+                  max_patch = patch
+                  for t in existing:
+                      tm = pattern.match(t)
+                      if tm:
+                          max_patch = max(max_patch, int(tm.group(1)))
+                  new_patch = max_patch + 1
+                  tag = f"v{major}.{minor}.{new_patch}"
+                  build_num = base_build + max(1, new_patch - patch)
 
-          # Auto-increment patch for the current MAJOR.MINOR series
-          pattern = re.compile(rf"^v{major}\.{minor}\.([0-9]+)$")
-          max_patch = patch
-          for t in existing:
-              tm = pattern.match(t)
-              if tm:
-                  max_patch = max(max_patch, int(tm.group(1)))
-          print(f"v{major}.{minor}.{max_patch + 1}")
+          build_name = tag.lstrip("v")
+          print(f"tag={tag}")
+          print(f"build_name={build_name}")
+          print(f"build_number={build_num}")
           PY
-          )
-          echo "Resolved release tag: $TAG"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
 
   build-android:
     name: Build Android (APKs & AAB)
@@ -165,14 +170,20 @@ jobs:
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
         run: |
           flutter build apk --release \
+            --build-name=${{ needs.prepare.outputs.build_name }} \
+            --build-number=${{ needs.prepare.outputs.build_number }} \
             --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} \
             --dart-define=GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }} \
             --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}
           flutter build apk --release --split-per-abi \
+            --build-name=${{ needs.prepare.outputs.build_name }} \
+            --build-number=${{ needs.prepare.outputs.build_number }} \
             --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} \
             --dart-define=GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }} \
             --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}
           flutter build appbundle --release \
+            --build-name=${{ needs.prepare.outputs.build_name }} \
+            --build-number=${{ needs.prepare.outputs.build_number }} \
             --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} \
             --dart-define=GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }} \
             --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}
@@ -215,6 +226,8 @@ jobs:
       - name: Build iOS Release (unsigned)
         run: |
           flutter build ios --release --no-codesign \
+            --build-name=${{ needs.prepare.outputs.build_name }} \
+            --build-number=${{ needs.prepare.outputs.build_number }} \
             --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} \
             --dart-define=GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }} \
             --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}
@@ -258,6 +271,8 @@ jobs:
           flutter config --enable-linux-desktop
           flutter pub get
           flutter build linux --release \
+            --build-name=${{ needs.prepare.outputs.build_name }} \
+            --build-number=${{ needs.prepare.outputs.build_number }} \
             --dart-define=GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }} \
             --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}
 
@@ -289,6 +304,8 @@ jobs:
           flutter config --enable-windows-desktop
           flutter pub get
           flutter build windows --release `
+            --build-name=${{ needs.prepare.outputs.build_name }} `
+            --build-number=${{ needs.prepare.outputs.build_number }} `
             --dart-define=GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }} `
             --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}
 
@@ -322,6 +339,8 @@ jobs:
           flutter config --enable-macos-desktop
           flutter pub get
           flutter build macos --release \
+            --build-name=${{ needs.prepare.outputs.build_name }} \
+            --build-number=${{ needs.prepare.outputs.build_number }} \
             --dart-define=GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }} \
             --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}
 
