@@ -1,15 +1,17 @@
-name: Release Multi-OS
+name: Release Multi-Device
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build & attach assets to (e.g. v6.0.0)"
-        required: true
-        default: "v6.0.0"
+        description: "Release tag to build & publish (leave blank to auto-detect from pubspec.yaml)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -19,8 +21,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  prepare:
+    name: Resolve Release Version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine release tag
+        id: version
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then
+            TAG="${{ inputs.tag }}"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+          else
+            VER=$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+            TAG="v${VER}"
+          fi
+          echo "Resolved release tag: $TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
   build-android:
-    name: Build Android (APK & AAB)
+    name: Build Android (APKs & AAB)
+    needs: prepare
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -71,11 +96,15 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build Android Release APK & App Bundle
+      - name: Build Android Universal APK, Split-ABI APKs & App Bundle
         env:
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
         run: |
           flutter build apk --release \
+            --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} \
+            --dart-define=GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }} \
+            --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}
+          flutter build apk --release --split-per-abi \
             --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} \
             --dart-define=GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }} \
             --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}
@@ -86,9 +115,12 @@ jobs:
 
       - name: Package Android artifacts
         run: |
-          TAG="${{ inputs.tag || github.ref_name }}"
+          TAG="${{ needs.prepare.outputs.tag }}"
           mkdir -p release-assets
-          cp build/app/outputs/flutter-apk/app-release.apk "release-assets/dear-diary-${TAG}-android.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "release-assets/dear-diary-${TAG}-android-universal.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "release-assets/dear-diary-${TAG}-android-arm64-v8a.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "release-assets/dear-diary-${TAG}-android-armeabi-v7a.apk"
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk "release-assets/dear-diary-${TAG}-android-x86_64.apk"
           cp build/app/outputs/bundle/release/app-release.aab "release-assets/dear-diary-${TAG}-android.aab"
 
       - uses: actions/upload-artifact@v4
@@ -96,8 +128,49 @@ jobs:
           name: android-assets
           path: release-assets/*
 
+  build-ios:
+    name: Build iOS (Unsigned IPA)
+    needs: prepare
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies & configure iOS Podfile
+        run: |
+          flutter pub get
+          flutter build ios --config-only --no-codesign || true
+          if [ -f ios/Podfile ]; then
+            sed -i '' "s/^# *platform :ios.*/platform :ios, '15.0'/" ios/Podfile
+          fi
+
+      - name: Build iOS Release (unsigned)
+        run: |
+          flutter build ios --release --no-codesign \
+            --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} \
+            --dart-define=GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }} \
+            --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}
+
+      - name: Package unsigned IPA
+        run: |
+          TAG="${{ needs.prepare.outputs.tag }}"
+          mkdir -p release-assets Payload
+          cp -r build/ios/iphoneos/Runner.app Payload/Runner.app
+          zip -qry "release-assets/dear-diary-${TAG}-ios-unsigned.ipa" Payload
+          rm -rf Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-assets
+          path: release-assets/*
+
   build-linux:
     name: Build Linux (x86_64)
+    needs: prepare
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -126,7 +199,7 @@ jobs:
 
       - name: Package Linux tarball
         run: |
-          TAG="${{ inputs.tag || github.ref_name }}"
+          TAG="${{ needs.prepare.outputs.tag }}"
           mkdir -p release-assets
           tar -czf "release-assets/dear-diary-${TAG}-linux-x86_64.tar.gz" -C build/linux/x64/release/bundle .
 
@@ -137,6 +210,7 @@ jobs:
 
   build-windows:
     name: Build Windows (x86_64)
+    needs: prepare
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -157,7 +231,7 @@ jobs:
       - name: Package Windows portable zip
         shell: pwsh
         run: |
-          $tag = if ("${{ inputs.tag }}" -ne "") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $tag = "${{ needs.prepare.outputs.tag }}"
           $outDir = "release-assets"
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
           Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "$outDir/dear-diary-$tag-windows-x86_64-portable.zip" -Force
@@ -169,6 +243,7 @@ jobs:
 
   build-macos:
     name: Build macOS (Apple Silicon)
+    needs: prepare
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -188,7 +263,7 @@ jobs:
 
       - name: Package macOS zip & dmg
         run: |
-          TAG="${{ inputs.tag || github.ref_name }}"
+          TAG="${{ needs.prepare.outputs.tag }}"
           mkdir -p release-assets
           APP_PATH=$(find build/macos/Build/Products/Release -maxdepth 1 -name "*.app" | head -n 1)
           ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "release-assets/dear-diary-${TAG}-macos-arm64.zip"
@@ -201,8 +276,15 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release
-    needs: [build-android, build-linux, build-windows, build-macos]
-    if: always() && (needs.build-android.result == 'success' || needs.build-linux.result == 'success' || needs.build-windows.result == 'success' || needs.build-macos.result == 'success')
+    needs: [prepare, build-android, build-ios, build-linux, build-windows, build-macos]
+    if: >-
+      always() &&
+      needs.prepare.result == 'success' &&
+      (needs.build-android.result == 'success' ||
+       needs.build-ios.result == 'success' ||
+       needs.build-linux.result == 'success' ||
+       needs.build-windows.result == 'success' ||
+       needs.build-macos.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -216,7 +298,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ inputs.tag || github.ref_name }}"
+          TAG="${{ needs.prepare.outputs.tag }}"
           cd all-assets
           sha256sum * > SHA256SUMS.txt
           cd ..
@@ -228,4 +310,3 @@ jobs:
               --notes-file RELEASE_NOTES.md \
               --latest
           fi
-
