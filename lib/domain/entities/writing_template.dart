@@ -35,6 +35,25 @@ class WritingTemplate {
   final String bodyPrompt;
   final String? note;
 
+  /// Splits [bodyPrompt] into individual structured prompt cards (matching the
+  /// Daily Reflections & Reflection/Review multi-box screens).
+  List<String> get promptSections {
+    final parts = bodyPrompt
+        .split(RegExp(r'\n\s*\n'))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return ['Write your reflection...'];
+    return parts;
+  }
+
+  static WritingTemplate? byId(String id) {
+    for (final t in defaults) {
+      if (t.id == id) return t;
+    }
+    return null;
+  }
+
   /// Adapted from StoryPad's seven bundled YAML catalogs (see licenses/storypad.txt).
   static const defaults = <WritingTemplate>[
     WritingTemplate(

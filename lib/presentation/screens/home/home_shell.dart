@@ -39,7 +39,7 @@ class HomeShell extends ConsumerWidget {
     ];
     final routes = [
       for (final item in mobileNavItems) item.route,
-      'more',
+      RouteNames.more,
     ];
 
     final index = mobileNavItems.indexWhere(
@@ -57,10 +57,7 @@ class HomeShell extends ConsumerWidget {
         navigate(mobileNavItems[idx].route);
         return;
       }
-      final route = await _showCategorizedMoreSheet(context, location);
-      if (route != null && context.mounted) {
-        context.go(route);
-      }
+      navigate(RouteNames.more);
     }
 
     final isHome =
@@ -121,84 +118,13 @@ class HomeShell extends ConsumerWidget {
       ),
     );
   }
-
-  Future<String?> _showCategorizedMoreSheet(
-    BuildContext context,
-    String location,
-  ) {
-    return showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        final isDark = Theme.of(sheetContext).brightness == Brightness.dark;
-        return DraggableScrollableSheet(
-          initialChildSize: 0.64,
-          minChildSize: 0.45,
-          maxChildSize: 0.90,
-          expand: false,
-          builder: (context, scrollController) {
-            return ClipRRect(
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(28)),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF201B17).withValues(alpha: 0.94)
-                        : const Color(0xFFFAF7F0).withValues(alpha: 0.95),
-                    borderRadius:
-                        const BorderRadius.vertical(top: Radius.circular(28)),
-                    border: Border.all(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.12)
-                          : Colors.white.withValues(alpha: 0.85),
-                      width: 1.2,
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      Center(
-                        child: Container(
-                          margin: const EdgeInsets.only(top: 10, bottom: 4),
-                          width: 42,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.24)
-                                : Colors.black.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: _CategorizedJournalDirectory(
-                          location: location,
-                          scrollController: scrollController,
-                          onSelect: (route) =>
-                              Navigator.pop(sheetContext, route),
-                          onClose: () => Navigator.pop(sheetContext),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
 }
 
 String? _gifForBottomRoute(String route) => switch (route) {
       RouteNames.today => AppGifIcons.diary,
       RouteNames.calendar => AppGifIcons.calendar,
       RouteNames.ai => AppGifIcons.safina,
-      'more' => AppGifIcons.more,
+      RouteNames.more || 'more' => AppGifIcons.more,
       _ => null,
     };
 
@@ -206,7 +132,7 @@ IconData _fallbackForBottomRoute(String route) => switch (route) {
       RouteNames.today => Icons.auto_stories_outlined,
       RouteNames.calendar => Icons.calendar_month_outlined,
       RouteNames.ai => Icons.auto_awesome_outlined,
-      'more' => Icons.grid_view_rounded,
+      RouteNames.more || 'more' => Icons.grid_view_rounded,
       _ => Icons.circle_outlined,
     };
 
@@ -398,14 +324,10 @@ class _CategorizedJournalDirectory extends StatefulWidget {
   const _CategorizedJournalDirectory({
     required this.location,
     required this.onSelect,
-    this.scrollController,
-    this.onClose,
   });
 
   final String location;
   final ValueChanged<String> onSelect;
-  final ScrollController? scrollController;
-  final VoidCallback? onClose;
 
   @override
   State<_CategorizedJournalDirectory> createState() =>
@@ -496,12 +418,6 @@ class _CategorizedJournalDirectoryState
                 tooltip: 'Settings',
                 onPressed: () => widget.onSelect(RouteNames.settings),
               ),
-              if (widget.onClose != null)
-                IconButton(
-                  icon: const Icon(Icons.close_rounded),
-                  tooltip: 'Close',
-                  onPressed: widget.onClose,
-                ),
             ],
           ),
         ),
@@ -539,7 +455,6 @@ class _CategorizedJournalDirectoryState
                     ? const Center(child: Text('No matching pages'))
                     : ListView.separated(
                         key: const ValueKey('search_results'),
-                        controller: widget.scrollController,
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                         itemCount: searchMatches.length,
                         separatorBuilder: (_, __) => const SizedBox(height: 6),
@@ -556,7 +471,6 @@ class _CategorizedJournalDirectoryState
                 : (_selectedSection == null
                     ? ListView.separated(
                         key: const ValueKey('category_cards'),
-                        controller: widget.scrollController,
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
                         itemCount: navSections.length,
                         separatorBuilder: (_, __) => const SizedBox(height: 10),
@@ -672,7 +586,6 @@ class _CategorizedJournalDirectoryState
                       )
                     : ListView.separated(
                         key: ValueKey('section_${_selectedSection!.title}'),
-                        controller: widget.scrollController,
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                         itemCount: _selectedSection!.items.length,
                         separatorBuilder: (_, __) => const SizedBox(height: 6),

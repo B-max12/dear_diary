@@ -101,6 +101,75 @@ enum HomeQuickShortcut {
   ];
 }
 
+/// Selectable full-app visual UI themes (Classic Dear Diary is active; others
+/// are styled placeholders ready for upcoming custom UI skins).
+enum AppUiStyle {
+  classicDearDiary(
+    'Dear Diary Classic',
+    'Your signature vintage journal with glassmorphic dock & warm parchment.',
+    '📖',
+    Color(0xFF8B5E3C),
+    Color(0xFF2C1E14),
+    isReady: true,
+  ),
+  oldTypewriter(
+    'Old Typewriter Look',
+    'Mechanical keys, carbon ribbon ink, monospace paper & tactile clicks.',
+    '⌨️',
+    Color(0xFF6B5B45),
+    Color(0xFF24201B),
+    isReady: false,
+  ),
+  chineseLook(
+    'Chinese Look',
+    'Traditional ink-wash brushwork, bamboo scrolls & vermilion wax seals.',
+    '🏮',
+    Color(0xFFB91C1C),
+    Color(0xFF291414),
+    isReady: false,
+  ),
+  polymorphism(
+    'Polymorphism',
+    'Soft sculptural 3D clay surfaces, pillowy buttons & warm ambient depth.',
+    '🧊',
+    Color(0xFF6366F1),
+    Color(0xFF1E1B4B),
+    isReady: false,
+  ),
+  villageCartoon(
+    'Village (Cartoon)',
+    'Cozy storybook cottages, rolling hills & charming hand-drawn panels.',
+    '🏡',
+    Color(0xFF2E7D32),
+    Color(0xFF142A18),
+    isReady: false,
+  ),
+  glassmorphism(
+    'Glassmorphism',
+    'Frosted translucent layers, luminous prism borders & fluid blur depth.',
+    '✨',
+    Color(0xFF0EA5E9),
+    Color(0xFF0C2233),
+    isReady: false,
+  );
+
+  const AppUiStyle(
+    this.label,
+    this.description,
+    this.emoji,
+    this.accentColor,
+    this.surfaceTint, {
+    required this.isReady,
+  });
+
+  final String label;
+  final String description;
+  final String emoji;
+  final Color accentColor;
+  final Color surfaceTint;
+  final bool isReady;
+}
+
 class AppCustomizations {
   const AppCustomizations({
     this.colorSeedValue,
@@ -119,6 +188,8 @@ class AppCustomizations {
     this.mediaSyncPolicy = MediaSyncPolicy.wifiOnly,
     this.compression = AssetCompressionPreset.high,
     this.localeCode = 'en',
+    this.uiStyle = AppUiStyle.classicDearDiary,
+    this.onboardingCompleted = false,
   });
 
   final int? colorSeedValue;
@@ -137,6 +208,8 @@ class AppCustomizations {
   final MediaSyncPolicy mediaSyncPolicy;
   final AssetCompressionPreset compression;
   final String localeCode;
+  final AppUiStyle uiStyle;
+  final bool onboardingCompleted;
 
   static const List<int> colorSeedPalette = [
     0xFF8B5E3C, // Warm Leather (Default)
@@ -193,6 +266,8 @@ class AppCustomizations {
     MediaSyncPolicy? mediaSyncPolicy,
     AssetCompressionPreset? compression,
     String? localeCode,
+    AppUiStyle? uiStyle,
+    bool? onboardingCompleted,
   }) {
     return AppCustomizations(
       colorSeedValue:
@@ -212,6 +287,8 @@ class AppCustomizations {
       mediaSyncPolicy: mediaSyncPolicy ?? this.mediaSyncPolicy,
       compression: compression ?? this.compression,
       localeCode: localeCode ?? this.localeCode,
+      uiStyle: uiStyle ?? this.uiStyle,
+      onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
     );
   }
 
@@ -232,6 +309,8 @@ class AppCustomizations {
         'mediaSyncPolicy': mediaSyncPolicy.name,
         'compression': compression.name,
         'localeCode': localeCode,
+        'uiStyle': uiStyle.name,
+        'onboardingCompleted': onboardingCompleted,
       };
 
   factory AppCustomizations.fromJson(Map<String, dynamic> json) {
@@ -241,6 +320,7 @@ class AppCustomizations {
     AppFontWeightOption weight = AppFontWeightOption.regular;
     MediaSyncPolicy mediaPolicy = MediaSyncPolicy.wifiOnly;
     AssetCompressionPreset comp = AssetCompressionPreset.high;
+    AppUiStyle uiStyle = AppUiStyle.classicDearDiary;
 
     try {
       if (json['appIcon'] != null) {
@@ -272,6 +352,11 @@ class AppCustomizations {
       if (json['compression'] != null) {
         comp = AssetCompressionPreset.values
             .byName(json['compression'] as String);
+      }
+    } catch (_) {}
+    try {
+      if (json['uiStyle'] != null) {
+        uiStyle = AppUiStyle.values.byName(json['uiStyle'] as String);
       }
     } catch (_) {}
 
@@ -308,6 +393,8 @@ class AppCustomizations {
       mediaSyncPolicy: mediaPolicy,
       compression: comp,
       localeCode: (json['localeCode'] as String?) ?? 'en',
+      uiStyle: uiStyle,
+      onboardingCompleted: (json['onboardingCompleted'] as bool?) ?? false,
     );
   }
 }

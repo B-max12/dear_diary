@@ -5,12 +5,13 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/routing/route_names.dart';
 import '../../providers/bootstrap_provider.dart';
+import '../../providers/customization_providers.dart';
 import '../../providers/security_providers.dart';
 import '../../providers/session_provider.dart';
 import '../../widgets/app_error.dart';
 import '../../widgets/app_loading.dart';
 
-/// Launch screen: runs bootstrap + session restore, then enters the app.
+/// Launch screen: runs bootstrap + session restore, then enters onboarding or the app.
 class SplashScreen extends ConsumerWidget {
   const SplashScreen({super.key});
 
@@ -18,13 +19,24 @@ class SplashScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final launch = ref.watch(appLaunchProvider);
 
-    ref.listen<AsyncValue<void>>(appLaunchProvider, (previous, next) {
+    ref.listen<AsyncValue<void>>(appLaunchProvider, (previous, next) async {
       if (next.hasValue) {
         final isLocked = ref.read(appLockStateProvider);
         if (isLocked) {
-          context.go(RouteNames.lock);
-        } else {
+          if (context.mounted) context.go(RouteNames.lock);
+          return;
+        }
+        final completed =
+            await AppCustomizationsNotifier.readOnboardingCompleted();
+        final user = ref.read(sessionProvider).value;
+        final hasExistingProfile = user != null &&
+            user.displayName.trim().isNotEmpty &&
+            user.displayName.trim() != 'My journal';
+        if (!context.mounted) return;
+        if (completed || hasExistingProfile) {
           context.go(RouteNames.today);
+        } else {
+          context.go(RouteNames.onboarding);
         }
       }
     });

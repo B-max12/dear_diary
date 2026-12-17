@@ -93,16 +93,7 @@ class _TemplatesScreenState extends State<TemplatesScreen>
 
   void _useTemplate(WritingTemplate template) {
     AppHaptics.mediumImpact();
-    final uri = Uri(
-      path: RouteNames.diaryNew,
-      queryParameters: {
-        'title': template.defaultEntryTitle.isEmpty
-            ? template.title
-            : template.defaultEntryTitle,
-        'content': template.bodyPrompt,
-      },
-    );
-    context.push(uri.toString());
+    context.push(RouteNames.guidedTemplate, extra: template);
   }
 
   Future<void> _showEditTemplateSheet({WritingTemplate? existing}) async {

@@ -47,16 +47,32 @@ class LocalProfileStore {
   }
 
   UserProfile _decode(Map<String, dynamic> data) => UserProfile(
-    id: data['id'] as String, email: '', displayName: data['display_name'] as String? ?? 'My journal',
-    avatarUrl: data['avatar_url'] as String?, bio: data['bio'] as String?, caption: data['caption'] as String?,
-    location: data['location'] as String?, writingStyle: data['writing_style'] as String?,
+    id: data['id'] as String,
+    email: '',
+    displayName: data['display_name'] as String? ?? 'My journal',
+    avatarUrl: data['avatar_url'] as String?,
+    bio: data['bio'] as String?,
+    caption: data['caption'] as String?,
+    location: data['location'] as String?,
+    writingStyle: data['writing_style'] as String?,
+    birthDate: data['birth_date'] is String
+        ? DateTime.tryParse(data['birth_date'] as String)
+        : null,
+    gender: data['gender'] as String?,
   );
 
   Future<void> updateProfile(UserProfile profile) async {
     final prefs = await SharedPreferences.getInstance();
     final success = await prefs.setString(_key, jsonEncode({
-      'id': profile.id, 'display_name': profile.displayName, 'avatar_url': profile.avatarUrl,
-      'bio': profile.bio, 'caption': profile.caption, 'location': profile.location, 'writing_style': profile.writingStyle,
+      'id': profile.id,
+      'display_name': profile.displayName,
+      'avatar_url': profile.avatarUrl,
+      'bio': profile.bio,
+      'caption': profile.caption,
+      'location': profile.location,
+      'writing_style': profile.writingStyle,
+      'birth_date': profile.birthDate?.toIso8601String(),
+      'gender': profile.gender,
     }));
     if (!success) throw StateError('Could not save local journal profile.');
   }

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/utils/app_uuid.dart';
 import '../../core/utils/date_iso.dart';
 import '../../domain/entities/voice_entry_extra.dart';
+import '../../domain/entities/writing_template.dart';
 import '../../presentation/providers/security_providers.dart';
 import '../../presentation/screens/analysis/analysis_screen.dart';
 import '../../presentation/screens/analysis/diary_wrapped_screen.dart';
@@ -31,7 +32,10 @@ import '../../presentation/screens/export/export_screen.dart';
 import '../../presentation/screens/gratitude/gratitude_jar_screen.dart';
 import '../../presentation/screens/relationships/relationship_directory_screen.dart';
 import '../../presentation/screens/home/home_shell.dart';
+import '../../presentation/screens/home/more_screen.dart';
 import '../../presentation/screens/home/nav_items.dart';
+import '../../presentation/screens/onboarding/choose_ui_screen.dart';
+import '../../presentation/screens/onboarding/onboarding_flow_screen.dart';
 import '../../presentation/screens/guide/features_guide_screen.dart';
 import '../../presentation/screens/letters/letter_editor_screen.dart';
 import '../../presentation/screens/letters/letter_list_screen.dart';
@@ -50,6 +54,7 @@ import '../../presentation/screens/security/lock_screen.dart';
 import '../../presentation/screens/security/security_settings_screen.dart';
 import '../../presentation/screens/settings/ai_settings_screen.dart';
 import '../../presentation/screens/settings/customizations_screen.dart';
+import '../../presentation/screens/templates/guided_template_screen.dart';
 import '../../presentation/screens/templates/templates_screen.dart';
 import '../../presentation/screens/settings/data_backup_screen.dart';
 import '../../presentation/screens/settings/language_picker_screen.dart';
@@ -98,6 +103,16 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((ref) {
         path: RouteNames.splash,
         pageBuilder: (context, state) =>
             _fadePage(state: state, child: const SplashScreen()),
+      ),
+      GoRoute(
+        path: RouteNames.onboarding,
+        pageBuilder: (context, state) =>
+            _fadePage(state: state, child: const OnboardingFlowScreen()),
+      ),
+      GoRoute(
+        path: RouteNames.chooseUi,
+        pageBuilder: (context, state) =>
+            _fadePage(state: state, child: const ChooseUiScreen()),
       ),
       // ── Main app shell ───────────────────────────────────────
       ShellRoute(
@@ -393,11 +408,34 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(
+            path: RouteNames.more,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const MoreScreen(),
+            ),
+          ),
+          GoRoute(
             path: RouteNames.templates,
             pageBuilder: (context, state) => _fadePage(
               state: state,
               child: const TemplatesScreen(),
             ),
+          ),
+          GoRoute(
+            path: RouteNames.guidedTemplate,
+            pageBuilder: (context, state) {
+              final extra = state.extra is WritingTemplate
+                  ? state.extra as WritingTemplate
+                  : null;
+              final id = state.uri.queryParameters['id'];
+              final resolved = extra ??
+                  (id != null ? WritingTemplate.byId(id) : null) ??
+                  WritingTemplate.defaults.first;
+              return _fadePage(
+                state: state,
+                child: GuidedTemplateScreen(template: resolved),
+              );
+            },
           ),
           // Google routes hidden from UI (kept for future use)
           // GoRoute(

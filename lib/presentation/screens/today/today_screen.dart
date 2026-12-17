@@ -519,16 +519,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                                             context,
                                           );
                                           if (tpl != null && context.mounted) {
-                                            final uri = Uri(
-                                              path: RouteNames.diaryNew,
-                                              queryParameters: {
-                                                'title': tpl.defaultEntryTitle.isEmpty
-                                                    ? tpl.title
-                                                    : tpl.defaultEntryTitle,
-                                                'content': tpl.bodyPrompt,
-                                              },
+                                            context.push(
+                                              RouteNames.guidedTemplate,
+                                              extra: tpl,
                                             );
-                                            context.push(uri.toString());
                                           }
                                         },
                                         icon: const Icon(

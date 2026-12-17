@@ -1,6 +1,9 @@
 /// Central route paths. Never hard-code route strings elsewhere.
 abstract final class RouteNames {
   static const String splash = '/';
+  static const String onboarding = '/onboarding';
+  static const String chooseUi = '/choose-ui';
+  static const String more = '/more';
 
   static const String today = '/today';
   static const String calendar = '/calendar';
@@ -69,6 +72,7 @@ abstract final class RouteNames {
   static const String storageManagement = '/settings/storage';
   static const String languagePicker = '/settings/language';
   static const String templates = '/templates';
+  static const String guidedTemplate = '/templates/guided';
 
 
   /// Typed path builder for a single entry.

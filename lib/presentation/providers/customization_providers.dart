@@ -104,6 +104,25 @@ class AppCustomizationsNotifier extends Notifier<AppCustomizations> {
   Future<void> setLocaleCode(String code) =>
       _save(state.copyWith(localeCode: code));
 
+  Future<void> setUiStyle(AppUiStyle style) =>
+      _save(state.copyWith(uiStyle: style));
+
+  Future<void> setOnboardingCompleted(bool completed) =>
+      _save(state.copyWith(onboardingCompleted: completed));
+
+  /// Checks SharedPreferences directly so splash routing never races async load.
+  static Future<bool> readOnboardingCompleted() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_kCustomizationsPrefsKey);
+      if (raw == null || raw.trim().isEmpty) return false;
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return (decoded['onboardingCompleted'] as bool?) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> resetAppearance() => _save(
         state.copyWith(
           clearColorSeed: true,

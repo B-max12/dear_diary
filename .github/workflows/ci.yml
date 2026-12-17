@@ -29,7 +29,7 @@ jobs:
         run: flutter analyze --no-fatal-infos
 
       - name: Run test suite
-        run: flutter test test/backup_snapshot_test.dart test/dear_diary_2_0_test.dart test/today_screen_test.dart test/routing_test.dart test/widget_smoke_test.dart
+        run: flutter test test/new_screens_sequence_test.dart test/backup_snapshot_test.dart test/dear_diary_2_0_test.dart test/today_screen_test.dart test/routing_test.dart test/widget_smoke_test.dart
 
   flutter-windows:
     name: Flutter Analyze & Tests (windows-latest)

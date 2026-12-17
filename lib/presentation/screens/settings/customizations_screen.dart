@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_gif_icons.dart';
 import '../../../domain/entities/app_customizations.dart';
 import '../../providers/customization_providers.dart';
@@ -61,6 +63,31 @@ class CustomizationsScreen extends ConsumerWidget {
         padding: const EdgeInsets.only(bottom: 48),
         children: [
           _SectionHeader(title: 'Appearance', theme: theme),
+          ListTile(
+            leading: Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(9),
+                color: custom.uiStyle.accentColor.withValues(alpha: 0.18),
+                border: Border.all(color: custom.uiStyle.accentColor),
+              ),
+              child: Center(
+                child: Text(
+                  custom.uiStyle.emoji,
+                  style: const TextStyle(fontSize: 16),
+                ),
+              ),
+            ),
+            title: const Text('Choose a UI'),
+            subtitle: Text(
+              custom.uiStyle.isReady
+                  ? '${custom.uiStyle.label} (Active)'
+                  : '${custom.uiStyle.label} (Placeholder · Classic Active)',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(RouteNames.chooseUi),
+          ),
           ListTile(
             leading: themeMode == ThemeMode.system
                 ? Container(
@@ -250,6 +277,13 @@ class CustomizationsScreen extends ConsumerWidget {
             subtitle: Text('${custom.homeShortcuts.length} floating home shortcuts active'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _showShortcutsSheet(context, custom, notifier),
+          ),
+          ListTile(
+            leading: const Icon(Icons.waving_hand_outlined),
+            title: const Text('Welcome & Profile Setup'),
+            subtitle: const Text('Replay Welcome, Birthday/Gender, Profile & Choose UI flow'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(RouteNames.onboarding),
           ),
         ],
       ),
