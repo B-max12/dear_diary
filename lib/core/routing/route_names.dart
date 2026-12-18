@@ -9,6 +9,8 @@ abstract final class RouteNames {
   static const String calendar = '/calendar';
   static const String diary = '/diary';
   static const String diaryNew = '/diary/new';
+  static const String typewriterEntry = '/diary/typewriter';
+  static const String calligraphyEntry = '/diary/calligraphy';
   static const String diaryEntry = '/diary/entry/:id';
   static const String categories = '/categories';
   static const String search = '/search';
@@ -68,6 +70,7 @@ abstract final class RouteNames {
 
   // StoryPad-inspired Settings Sub-routes
   static const String customizations = '/settings/customizations';
+  static const String myWorldStudio = '/settings/my-world';
   static const String dataBackup = '/settings/data-backup';
   static const String storageManagement = '/settings/storage';
   static const String languagePicker = '/settings/language';

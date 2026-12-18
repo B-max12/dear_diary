@@ -8,6 +8,8 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_gif_icons.dart';
+import '../../../core/theme_engine/sanctuary_theme_provider.dart';
+import '../../../core/theme_engine/sanctuary_theme_tokens.dart';
 import '../../../core/utils/haptics.dart';
 import '../../providers/companion_providers.dart';
 import '../../providers/customization_providers.dart';
@@ -136,8 +138,9 @@ IconData _fallbackForBottomRoute(String route) => switch (route) {
       _ => Icons.circle_outlined,
     };
 
-/// Compact, short, structured 3D glassmorphic bottom dock with animated GIF icons.
-class _CompactAnimatedBottomBar extends StatelessWidget {
+/// Compact, short, structured 3D glassmorphic bottom dock with animated GIF icons,
+/// adapting seamlessly to the active Personal Sanctuary theme.
+class _CompactAnimatedBottomBar extends ConsumerWidget {
   const _CompactAnimatedBottomBar({
     required this.selectedIndex,
     required this.items,
@@ -149,16 +152,25 @@ class _CompactAnimatedBottomBar extends StatelessWidget {
   final ValueChanged<int> onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final sanctuaryDef = ref.watch(activeSanctuaryThemeProvider);
+    final atmosphere = ref.watch(sanctuaryAtmosphereProvider);
+    final isNight = atmosphere.resolveIsNight(theme.brightness, DateTime.now());
+    final useSanctuary = sanctuaryDef.id.usesSanctuaryChrome;
+    final tokens = sanctuaryDef.tokensFor(isNight);
 
-    final dockStart = isDark
-        ? const Color(0xFF28231E).withValues(alpha: 0.90)
-        : const Color(0xFFFFFCF7).withValues(alpha: 0.92);
-    final dockEnd = isDark
-        ? const Color(0xFF191613).withValues(alpha: 0.95)
-        : const Color(0xFFF3EAD9).withValues(alpha: 0.95);
+    final dockStart = useSanctuary
+        ? tokens.dockStart.withValues(alpha: tokens.isGlass ? 0.86 : 0.95)
+        : (isDark
+            ? const Color(0xFF28231E).withValues(alpha: 0.90)
+            : const Color(0xFFFFFCF7).withValues(alpha: 0.92));
+    final dockEnd = useSanctuary
+        ? tokens.dockEnd.withValues(alpha: tokens.isGlass ? 0.88 : 0.96)
+        : (isDark
+            ? const Color(0xFF191613).withValues(alpha: 0.95)
+            : const Color(0xFFF3EAD9).withValues(alpha: 0.95));
 
     return SafeArea(
       top: false,
@@ -166,12 +178,12 @@ class _CompactAnimatedBottomBar extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
         child: Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(24),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.14),
-                blurRadius: 14,
-                offset: const Offset(0, 5),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
               ),
               BoxShadow(
                 color: Colors.white.withValues(alpha: isDark ? 0.08 : 0.85),
@@ -181,22 +193,24 @@ class _CompactAnimatedBottomBar extends StatelessWidget {
             ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(24),
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(22),
+                  borderRadius: BorderRadius.circular(24),
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [dockStart, dockEnd],
                   ),
                   border: Border.all(
-                    color: isDark
-                        ? Colors.white.withValues(alpha: 0.14)
-                        : Colors.white.withValues(alpha: 0.80),
+                    color: useSanctuary
+                        ? tokens.border.withValues(alpha: 0.72)
+                        : (isDark
+                            ? Colors.white.withValues(alpha: 0.14)
+                            : Colors.white.withValues(alpha: 0.80)),
                     width: 1.1,
                   ),
                 ),
@@ -209,6 +223,7 @@ class _CompactAnimatedBottomBar extends StatelessWidget {
                           gifAsset: _gifForBottomRoute(items[i].route),
                           fallbackIcon: _fallbackForBottomRoute(items[i].route),
                           isSelected: i == selectedIndex,
+                          sanctuaryTokens: useSanctuary ? tokens : null,
                           onTap: () => onTap(i),
                         ),
                       ),
@@ -230,6 +245,7 @@ class _CompactBottomNavItem extends StatelessWidget {
     required this.fallbackIcon,
     required this.isSelected,
     required this.onTap,
+    this.sanctuaryTokens,
   });
 
   final String label;
@@ -237,28 +253,32 @@ class _CompactBottomNavItem extends StatelessWidget {
   final IconData fallbackIcon;
   final bool isSelected;
   final VoidCallback onTap;
+  final SanctuaryColorTokens? sanctuaryTokens;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final primary = theme.colorScheme.primary;
+    final primary = sanctuaryTokens?.primaryAccent ?? theme.colorScheme.primary;
+    final activePill = sanctuaryTokens?.dockActivePill ??
+        primary.withValues(alpha: isDark ? 0.24 : 0.14);
+    final activeFg = sanctuaryTokens?.dockActiveForeground ?? primary;
+    final inactiveFg =
+        sanctuaryTokens?.textSecondary ?? theme.colorScheme.onSurfaceVariant;
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           curve: Curves.easeOutCubic,
           margin: const EdgeInsets.symmetric(horizontal: 3),
           padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            color: isSelected
-                ? primary.withValues(alpha: isDark ? 0.24 : 0.14)
-                : Colors.transparent,
+            borderRadius: BorderRadius.circular(18),
+            color: isSelected ? activePill : Colors.transparent,
             border: isSelected
                 ? Border.all(
                     color: primary.withValues(alpha: isDark ? 0.45 : 0.30),
@@ -270,8 +290,8 @@ class _CompactBottomNavItem extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 28,
-                height: 28,
+                width: 30,
+                height: 30,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: Colors.white,
@@ -285,16 +305,20 @@ class _CompactBottomNavItem extends StatelessWidget {
                   ),
                 ),
                 child: Center(
-                  child: AnimatedGifIcon(
-                    gifAsset,
-                    size: 23,
-                    circular: true,
-                    padding: 2,
-                    fallbackIcon: fallbackIcon,
-                    fallbackColor: isSelected
-                        ? primary
-                        : theme.colorScheme.onSurfaceVariant,
-                  ),
+                  child: sanctuaryTokens != null
+                      ? Icon(
+                          fallbackIcon,
+                          size: 17,
+                          color: const Color(0xFF3E2615),
+                        )
+                      : AnimatedGifIcon(
+                          gifAsset,
+                          size: 23,
+                          circular: true,
+                          padding: 2,
+                          fallbackIcon: fallbackIcon,
+                          fallbackColor: isSelected ? activeFg : inactiveFg,
+                        ),
                 ),
               ),
               const SizedBox(height: 3),
@@ -305,9 +329,7 @@ class _CompactBottomNavItem extends StatelessWidget {
                 style: theme.textTheme.labelSmall?.copyWith(
                   fontSize: 11,
                   fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  color: isSelected
-                      ? primary
-                      : theme.colorScheme.onSurfaceVariant,
+                  color: isSelected ? activeFg : inactiveFg,
                 ),
               ),
             ],

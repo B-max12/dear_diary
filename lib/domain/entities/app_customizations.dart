@@ -101,8 +101,7 @@ enum HomeQuickShortcut {
   ];
 }
 
-/// Selectable full-app visual UI themes (Classic Dear Diary is active; others
-/// are styled placeholders ready for upcoming custom UI skins).
+/// Selectable Personal Sanctuaries UI themes — all 6 are live & ready!
 enum AppUiStyle {
   classicDearDiary(
     'Dear Diary Classic',
@@ -112,45 +111,45 @@ enum AppUiStyle {
     Color(0xFF2C1E14),
     isReady: true,
   ),
+  villageCartoon(
+    'Storybook',
+    'A warm illustrated world for memories, moods, and gentle daily reflection.',
+    '🏡',
+    Color(0xFF8B4513),
+    Color(0xFF3E2615),
+    isReady: true,
+  ),
   oldTypewriter(
-    'Old Typewriter Look',
-    'Mechanical keys, carbon ribbon ink, monospace paper & tactile clicks.',
+    'The Typewriter',
+    '1940s writer\'s study with GLSL curved platen paper, moving carriage & hammer.',
     '⌨️',
-    Color(0xFF6B5B45),
+    Color(0xFF754C32),
     Color(0xFF24201B),
-    isReady: false,
+    isReady: true,
   ),
   chineseLook(
-    'Chinese Look',
-    'Traditional ink-wash brushwork, bamboo scrolls & vermilion wax seals.',
+    'Jade Serenity',
+    'Song-dynasty ink-wash mountains, carved jade & animated brush/quill writing.',
     '🏮',
-    Color(0xFFB91C1C),
-    Color(0xFF291414),
-    isReady: false,
-  ),
-  polymorphism(
-    'Polymorphism',
-    'Soft sculptural 3D clay surfaces, pillowy buttons & warm ambient depth.',
-    '🧊',
-    Color(0xFF6366F1),
-    Color(0xFF1E1B4B),
-    isReady: false,
-  ),
-  villageCartoon(
-    'Village (Cartoon)',
-    'Cozy storybook cottages, rolling hills & charming hand-drawn panels.',
-    '🏡',
-    Color(0xFF2E7D32),
-    Color(0xFF142A18),
-    isReady: false,
+    Color(0xFF2E6857),
+    Color(0xFF142A22),
+    isReady: true,
   ),
   glassmorphism(
-    'Glassmorphism',
-    'Frosted translucent layers, luminous prism borders & fluid blur depth.',
+    'Ethereal Glass',
+    'Pearl-lavender optical glass panels, crystal accents & twilight calm.',
     '✨',
-    Color(0xFF0EA5E9),
-    Color(0xFF0C2233),
-    isReady: false,
+    Color(0xFF8B5CF6),
+    Color(0xFF1E1B4B),
+    isReady: true,
+  ),
+  polymorphism(
+    'My World',
+    'Design your own personal sanctuary with custom wallpapers, colors & textures.',
+    '🎨',
+    Color(0xFF7C3AED),
+    Color(0xFF22143A),
+    isReady: true,
   );
 
   const AppUiStyle(

@@ -93,6 +93,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  shaders:
+    - shaders/typewriter_paper.frag
   assets:
     - assets/images/
     - assets/sounds/
@@ -101,3 +103,32 @@ flutter:
     - assets/custom_icons/
     - assets/app_icons/
     - icons/
+    - assets/themes/storybook/backgrounds/
+    - assets/themes/storybook/decorations/
+    - assets/themes/storybook/entry_art/
+    - assets/themes/storybook/headers/
+    - assets/themes/storybook/moods/
+    - assets/themes/storybook/textures/
+    - assets/themes/typewriter/backgrounds/
+    - assets/themes/typewriter/decorations/
+    - assets/themes/typewriter/entry_art/
+    - assets/themes/typewriter/headers/
+    - assets/themes/typewriter/moods/
+    - assets/themes/typewriter/textures/
+    - assets/themes/jade_serenity/backgrounds/
+    - assets/themes/jade_serenity/decorations/
+    - assets/themes/jade_serenity/entry_art/
+    - assets/themes/jade_serenity/headers/
+    - assets/themes/jade_serenity/moods/
+    - assets/themes/jade_serenity/textures/
+    - assets/themes/ethereal_glass/backgrounds/
+    - assets/themes/ethereal_glass/decorations/
+    - assets/themes/ethereal_glass/entry_art/
+    - assets/themes/ethereal_glass/headers/
+    - assets/themes/ethereal_glass/moods/
+    - assets/themes/ethereal_glass/textures/
+    - assets/themes/custom/backgrounds/
+    - assets/themes/custom/textures/
+    - assets/themes/shared/icons/
+    - assets/themes/shared/moods/
+    - assets/themes/shared/textures/

@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/routing/navigation_extensions.dart';
@@ -23,8 +26,11 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
   late final AnimationController _animController;
   late final Animation<double> _jarBounce;
   late final AnimationController _dropController;
+  late final AnimationController _ambientController;
+  late final AnimationController _shakeController;
 
   bool _isDropping = false;
+  int _shakeSeed = 1;
   int _droppingColorCode = 0xFFE5A93C;
   String _droppingNotePreview = '';
 
@@ -35,12 +41,20 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
       vsync: this,
       duration: const Duration(seconds: 3),
     )..repeat(reverse: true);
-    _jarBounce = Tween<double>(begin: -4.0, end: 4.0).animate(
+    _jarBounce = Tween<double>(begin: -3.5, end: 3.5).animate(
       CurvedAnimation(parent: _animController, curve: Curves.easeInOut),
     );
     _dropController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1850),
+      duration: const Duration(milliseconds: 1950),
+    );
+    _ambientController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 9),
+    )..repeat();
+    _shakeController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
     );
   }
 
@@ -48,7 +62,91 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
   void dispose() {
     _animController.dispose();
     _dropController.dispose();
+    _ambientController.dispose();
+    _shakeController.dispose();
     super.dispose();
+  }
+
+  Future<void> _shakeJar() async {
+    HapticFeedback.mediumImpact();
+    setState(() => _shakeSeed += 1);
+    await _shakeController.forward(from: 0.0);
+  }
+
+  Future<void> _pickAndUnrollRandomNote(List<GratitudeNote> notes) async {
+    if (notes.isEmpty) return;
+    await _shakeJar();
+    if (!mounted) return;
+    final chosen = notes[math.Random().nextInt(notes.length)];
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        final paperTint = Color.lerp(
+          Color(chosen.colorCode),
+          isDark ? const Color(0xFF26201A) : const Color(0xFFFFFAF0),
+          0.72,
+        )!;
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: paperTint,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: const Color(0xFFD4AF37).withValues(alpha: 0.8),
+                width: 1.6,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Colors.black38,
+                  blurRadius: 24,
+                  offset: Offset(0, 12),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('✨ Unrolled Blessing ✨',
+                    style: TextStyle(
+                      fontFamily: 'serif',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFFB45309),
+                    )),
+                const SizedBox(height: 16),
+                Text(
+                  '“${chosen.note}”',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'serif',
+                    fontSize: 19,
+                    height: 1.45,
+                    fontStyle: FontStyle.italic,
+                    color: isDark ? Colors.white : const Color(0xFF2D241E),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  DiaryDateFormat.longDate(chosen.createdAt),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isDark ? Colors.white60 : Colors.brown[600],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Return to Jar'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   double get _lidOpenProgress {
@@ -200,23 +298,43 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
                       Expanded(
                         child: Center(
                           child: AnimatedBuilder(
-                            animation: Listenable.merge([_jarBounce, _dropController]),
+                            animation: Listenable.merge([
+                              _jarBounce,
+                              _dropController,
+                              _ambientController,
+                              _shakeController,
+                            ]),
                             builder: (context, child) {
+                              final wobble = math.sin(
+                                    _shakeController.value * math.pi * 6,
+                                  ) *
+                                  (1.0 - _shakeController.value) *
+                                  0.08;
                               return Stack(
                                 alignment: Alignment.center,
                                 clipBehavior: Clip.none,
                                 children: [
                                   Transform.translate(
                                     offset: Offset(0, _jarBounce.value),
-                                    child: GestureDetector(
-                                      onTap: () => _showNotesSheet(context, notes),
-                                      child: CustomPaint(
-                                        size: const Size(240, 340),
-                                        painter: GratitudeJarPainter(
-                                          notes: notes,
-                                          isDark: isDark,
-                                          lidOpenProgress: _lidOpenProgress,
-                                          jarTitle: currentJar.name,
+                                    child: Transform.rotate(
+                                      angle: wobble,
+                                      child: GestureDetector(
+                                        onTap: () =>
+                                            _showNotesSheet(context, notes),
+                                        onHorizontalDragEnd: (_) => _shakeJar(),
+                                        child: CustomPaint(
+                                          size: const Size(256, 356),
+                                          painter: GratitudeJarPainter(
+                                            notes: notes,
+                                            isDark: isDark,
+                                            lidOpenProgress: _lidOpenProgress,
+                                            ambientPhase:
+                                                _ambientController.value,
+                                            shakeProgress:
+                                                _shakeController.value,
+                                            shakeSeed: _shakeSeed,
+                                            jarTitle: currentJar.name,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -337,6 +455,29 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
                 ),
 
                 const SizedBox(height: 16),
+
+                // Interactive Shake & Random Unroll Strip
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      ActionChip(
+                        avatar: const Icon(Icons.vibration_rounded, size: 16),
+                        label: const Text('Shake Jar'),
+                        onPressed: notes.isEmpty ? null : _shakeJar,
+                      ),
+                      const SizedBox(width: 10),
+                      ActionChip(
+                        avatar: const Icon(Icons.auto_awesome_rounded, size: 16),
+                        label: const Text('Pick a Blessing'),
+                        onPressed: notes.isEmpty
+                            ? null
+                            : () => _pickAndUnrollRandomNote(notes),
+                      ),
+                    ],
+                  ),
+                ),
 
                 // Action Controls
                 Padding(

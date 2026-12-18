@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_gif_icons.dart';
+import '../../../core/theme_engine/sanctuary_theme_id.dart';
+import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../domain/entities/app_customizations.dart';
 import '../../providers/customization_providers.dart';
 import '../../providers/theme_providers.dart';
@@ -79,14 +81,26 @@ class CustomizationsScreen extends ConsumerWidget {
                 ),
               ),
             ),
-            title: const Text('Choose a UI'),
-            subtitle: Text(
-              custom.uiStyle.isReady
-                  ? '${custom.uiStyle.label} (Active)'
-                  : '${custom.uiStyle.label} (Placeholder · Classic Active)',
-            ),
+            title: const Text('Choose a UI (Personal Sanctuaries)'),
+            subtitle: Text('${custom.uiStyle.label} (Active)'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push(RouteNames.chooseUi),
+          ),
+          ListTile(
+            leading: const Icon(Icons.auto_fix_high_rounded),
+            title: const Text('My World Studio'),
+            subtitle: const Text(
+              'Customize wallpaper, colors, typography, moods & materials',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(RouteNames.myWorldStudio),
+          ),
+          ListTile(
+            leading: Icon(ref.watch(sanctuaryAtmosphereProvider).icon),
+            title: const Text('Sanctuary Atmosphere'),
+            subtitle: Text(ref.watch(sanctuaryAtmosphereProvider).label),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _pickAtmosphere(context, ref),
           ),
           ListTile(
             leading: themeMode == ThemeMode.system
@@ -782,6 +796,43 @@ class CustomizationsScreen extends ConsumerWidget {
             ),
           );
         },
+      ),
+    );
+  }
+
+  void _pickAtmosphere(BuildContext context, WidgetRef ref) {
+    final current = ref.read(sanctuaryAtmosphereProvider);
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                'Sanctuary Atmosphere',
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
+            ),
+            for (final atm in SanctuaryAtmosphere.values)
+              ListTile(
+                leading: Icon(atm.icon),
+                title: Text(atm.label),
+                trailing: current == atm
+                    ? Icon(Icons.check_circle,
+                        color: Theme.of(ctx).colorScheme.primary)
+                    : null,
+                onTap: () {
+                  ref
+                      .read(sanctuaryAtmosphereProvider.notifier)
+                      .setAtmosphere(atm);
+                  Navigator.pop(ctx);
+                },
+              ),
+          ],
+        ),
       ),
     );
   }

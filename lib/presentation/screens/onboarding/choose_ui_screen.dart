@@ -3,15 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/routing/route_names.dart';
+import '../../../core/theme_engine/sanctuary_theme_id.dart';
+import '../../../core/theme_engine/sanctuary_theme_provider.dart';
+import '../../../core/theme_engine/sanctuary_theme_tokens.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../domain/entities/app_customizations.dart';
 import '../../providers/customization_providers.dart';
 
-/// "Choose a UI" carousel screen matching the 3-card peek wireframe.
-///
-/// Includes the live existing UI (`Dear Diary Classic`) plus styled
-/// placeholders for upcoming UI themes (`Old Typewriter Look`, `Chinese Look`,
-/// `Polymorphism`, `Village (Cartoon)`, `Glassmorphism`).
+/// "Choose Your Comfort Zone" / "Choose a UI" 3-card peek carousel.
+/// Every Personal Sanctuary (Classic, Storybook, The Typewriter, Jade Serenity,
+/// Ethereal Glass, and My World Studio) is live, ready, and previews real artwork.
 class ChooseUiScreen extends ConsumerStatefulWidget {
   const ChooseUiScreen({
     super.key,
@@ -42,7 +43,7 @@ class _ChooseUiScreenState extends ConsumerState<ChooseUiScreen> {
         );
     _pageController = PageController(
       initialPage: _currentIndex,
-      viewportFraction: 0.68,
+      viewportFraction: 0.72,
     );
   }
 
@@ -56,23 +57,7 @@ class _ChooseUiScreenState extends ConsumerState<ChooseUiScreen> {
     AppHaptics.mediumImpact();
     final chosen = AppUiStyle.values[_currentIndex];
     final notifier = ref.read(appCustomizationsProvider.notifier);
-
-    if (chosen.isReady) {
-      await notifier.setUiStyle(chosen);
-    } else {
-      // Keep the existing ready UI active while noting their chosen upcoming skin.
-      await notifier.setUiStyle(chosen);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '${chosen.label} is a placeholder (coming soon). Using Dear Diary Classic until it launches!',
-            ),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    }
+    await notifier.setUiStyle(chosen);
 
     if (widget.isOnboarding) {
       await notifier.setOnboardingCompleted(true);
@@ -81,17 +66,22 @@ class _ChooseUiScreenState extends ConsumerState<ChooseUiScreen> {
       } else if (mounted) {
         context.go(RouteNames.today);
       }
-    } else if (mounted) {
-      if (chosen.isReady) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Active UI: ${chosen.label}'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-      context.pop();
+      return;
     }
+
+    if (!mounted) return;
+    if (chosen.sanctuaryId == SanctuaryThemeId.myWorld) {
+      context.pushReplacement(RouteNames.myWorldStudio);
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Switched sanctuary to ${chosen.label}'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+    context.pop();
   }
 
   @override
@@ -99,32 +89,33 @@ class _ChooseUiScreenState extends ConsumerState<ChooseUiScreen> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final selected = AppUiStyle.values[_currentIndex];
+    final myWorld = ref.watch(myWorldConfigProvider);
 
     final content = SafeArea(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // ── Top Banner ("Choose a UI") ─────────────────────────
+          // ── Top Banner ("Choose a UI" / "Choose your comfort zone") ──
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    theme.colorScheme.primary.withValues(
-                      alpha: isDark ? 0.34 : 0.16,
-                    ),
                     selected.accentColor.withValues(
-                      alpha: isDark ? 0.24 : 0.10,
+                      alpha: isDark ? 0.38 : 0.16,
+                    ),
+                    theme.colorScheme.primary.withValues(
+                      alpha: isDark ? 0.22 : 0.08,
                     ),
                   ],
                 ),
                 border: Border.all(
-                  color: theme.colorScheme.primary.withValues(alpha: 0.35),
+                  color: selected.accentColor.withValues(alpha: 0.40),
                 ),
               ),
               child: Row(
@@ -145,12 +136,13 @@ class _ChooseUiScreenState extends ConsumerState<ChooseUiScreen> {
                         Text(
                           'Choose a UI',
                           style: theme.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
+                            fontFamily: 'serif',
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 2),
                         Text(
-                          'Swipe to preview styles — your current Dear Diary UI is ready now, and more looks are on the way.',
+                          'Every mind has its own world. Find the sanctuary that feels like home.',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
@@ -163,7 +155,7 @@ class _ChooseUiScreenState extends ConsumerState<ChooseUiScreen> {
             ),
           ),
 
-          // ── 3-Card Peek Horizontal Carousel ────────────────────
+          // ── 3-Card Peek Horizontal Sanctuary Carousel ───────────
           Expanded(
             child: PageView.builder(
               controller: _pageController,
@@ -175,20 +167,26 @@ class _ChooseUiScreenState extends ConsumerState<ChooseUiScreen> {
               itemBuilder: (context, index) {
                 final style = AppUiStyle.values[index];
                 final isActive = index == _currentIndex;
+                final def = SanctuaryThemeRegistry.resolve(
+                  style.sanctuaryId,
+                  myWorld: myWorld,
+                );
                 return AnimatedScale(
                   duration: const Duration(milliseconds: 240),
                   curve: Curves.easeOutCubic,
                   scale: isActive ? 1.0 : 0.90,
                   child: AnimatedOpacity(
                     duration: const Duration(milliseconds: 240),
-                    opacity: isActive ? 1.0 : 0.72,
+                    opacity: isActive ? 1.0 : 0.74,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 6,
-                        vertical: 10,
+                        vertical: 8,
                       ),
-                      child: _UiStylePreviewCard(
+                      child: _SanctuaryCarouselCard(
                         style: style,
+                        def: def,
+                        isNight: isDark,
                         index: index + 1,
                         total: AppUiStyle.values.length,
                         isActive: isActive,
@@ -209,9 +207,9 @@ class _ChooseUiScreenState extends ConsumerState<ChooseUiScreen> {
             ),
           ),
 
-          // ── Page Indicator Dots ────────────────────────────────
+          // ── Indicator Dots ──────────────────────────────────────
           Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 10),
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -232,36 +230,32 @@ class _ChooseUiScreenState extends ConsumerState<ChooseUiScreen> {
             ),
           ),
 
-          // ── Bottom Action Button ───────────────────────────────
+          // ── Bottom Confirm CTA ──────────────────────────────────
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 15),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  onPressed: _confirmSelection,
-                  icon: Icon(
-                    selected.isReady
-                        ? Icons.check_circle_outline_rounded
-                        : Icons.auto_awesome_rounded,
-                  ),
-                  label: Text(
-                    widget.isOnboarding
-                        ? (selected.isReady
-                            ? 'Start My Journal (${selected.label})'
-                            : 'Continue (Preview Saved · Classic Active)')
-                        : (selected.isReady
-                            ? 'Use ${selected.label}'
-                            : 'Save Choice (${selected.label} · Coming Soon)'),
-                  ),
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: selected.accentColor,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 15),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
                 ),
-              ],
+              ),
+              onPressed: _confirmSelection,
+              icon: Icon(
+                selected.sanctuaryId == SanctuaryThemeId.myWorld
+                    ? Icons.tune_rounded
+                    : Icons.check_circle_outline_rounded,
+              ),
+              label: Text(
+                widget.isOnboarding
+                    ? 'Start My Journal (${selected.label})'
+                    : (selected.sanctuaryId == SanctuaryThemeId.myWorld
+                        ? 'Open My World Studio'
+                        : 'Apply ${selected.label}'),
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
           ),
         ],
@@ -273,9 +267,11 @@ class _ChooseUiScreenState extends ConsumerState<ChooseUiScreen> {
   }
 }
 
-class _UiStylePreviewCard extends StatelessWidget {
-  const _UiStylePreviewCard({
+class _SanctuaryCarouselCard extends StatelessWidget {
+  const _SanctuaryCarouselCard({
     required this.style,
+    required this.def,
+    required this.isNight,
     required this.index,
     required this.total,
     required this.isActive,
@@ -283,6 +279,8 @@ class _UiStylePreviewCard extends StatelessWidget {
   });
 
   final AppUiStyle style;
+  final SanctuaryThemeDefinition def;
+  final bool isNight;
   final int index;
   final int total;
   final bool isActive;
@@ -291,284 +289,194 @@ class _UiStylePreviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final tokens = def.tokensFor(isNight);
 
     return GestureDetector(
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(26),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              style.surfaceTint.withValues(alpha: isDark ? 0.94 : 0.88),
-              style.accentColor.withValues(alpha: isDark ? 0.52 : 0.72),
-            ],
-          ),
+          color: tokens.background,
           border: Border.all(
-            color: isActive
-                ? Colors.white.withValues(alpha: 0.70)
-                : Colors.white.withValues(alpha: 0.22),
-            width: isActive ? 2.2 : 1.0,
+            color: isActive ? style.accentColor : tokens.border,
+            width: isActive ? 2.4 : 1.1,
           ),
           boxShadow: [
             BoxShadow(
-              color: style.accentColor.withValues(alpha: isActive ? 0.38 : 0.14),
+              color: style.accentColor.withValues(alpha: isActive ? 0.34 : 0.12),
               blurRadius: isActive ? 22 : 10,
               offset: const Offset(0, 10),
             ),
           ],
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Top badge row
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: style.isReady
-                          ? const Color(0xFF16A34A).withValues(alpha: 0.90)
-                          : Colors.black.withValues(alpha: 0.38),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.30),
-                      ),
-                    ),
-                    child: Text(
-                      style.isReady ? 'READY NOW' : 'COMING SOON',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  Text(
-                    '$index / $total',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.80),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-
-              // Mini visual UI preview mockup inside the card
-              Expanded(
-                child: _MiniUiMockup(style: style),
-              ),
-              const SizedBox(height: 16),
-
-              // Title & description
-              Row(
-                children: [
-                  Text(style.emoji, style: const TextStyle(fontSize: 22)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      style.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                style.description,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.86),
-                  height: 1.35,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Stylised mini-phone preview for each UI option (live Classic + placeholders).
-class _MiniUiMockup extends StatelessWidget {
-  const _MiniUiMockup({required this.style});
-  final AppUiStyle style;
-
-  @override
-  Widget build(BuildContext context) {
-    final borderRadius = switch (style) {
-      AppUiStyle.oldTypewriter => 6.0,
-      AppUiStyle.chineseLook => 10.0,
-      AppUiStyle.polymorphism => 24.0,
-      AppUiStyle.villageCartoon => 22.0,
-      AppUiStyle.glassmorphism => 20.0,
-      AppUiStyle.classicDearDiary => 18.0,
-    };
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxHeight < 200;
-        return Container(
-          width: double.infinity,
-          padding: EdgeInsets.all(compact ? 10 : 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(borderRadius),
-            color: Colors.black.withValues(alpha: 0.24),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.28),
-              width: style == AppUiStyle.villageCartoon ? 2.0 : 1.0,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Simulated top bar
-              Row(
-                children: [
-                  Container(
-                    width: 18,
-                    height: 18,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: Center(
-                      child:
-                          Text(style.emoji, style: const TextStyle(fontSize: 10)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    width: 66,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.78),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                  const Spacer(),
-                  Container(
-                    width: 16,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white.withValues(alpha: 0.45),
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: compact ? 8 : 14),
-
-              // Simulated entry cards
-              for (var i = 0; i < (compact ? 1 : 2); i++) ...[
-                Container(
-                  width: double.infinity,
-                  padding: EdgeInsets.all(compact ? 8 : 10),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(borderRadius * 0.65),
-                    color: Colors.white.withValues(alpha: i == 0 ? 0.18 : 0.11),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.18),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        clipBehavior: Clip.antiAlias,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxHeight < 340;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Real Sanctuary Hero Illustration Preview
+                Expanded(
+                  flex: compact ? 5 : 6,
+                  child: Stack(
+                    fit: StackFit.expand,
                     children: [
-                      Container(
-                        width: i == 0 ? 96 : 74,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.82),
-                          borderRadius: BorderRadius.circular(4),
+                      Image.asset(
+                        def.assets.heroFor(isNight),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          color: style.surfaceTint,
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Container(
-                        width: double.infinity,
-                        height: 5,
+                      DecoratedBox(
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.40),
-                          borderRadius: BorderRadius.circular(4),
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.25),
+                              Colors.transparent,
+                              tokens.background,
+                            ],
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        top: 12,
+                        left: 12,
+                        right: 12,
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF16A34A)
+                                    .withValues(alpha: 0.92),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: const Text(
+                                'READY NOW',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.8,
+                                ),
+                              ),
+                            ),
+                            const Spacer(),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Text(
+                                '$index / $total',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
-                SizedBox(height: compact ? 6 : 8),
+
+                // Mini Preview Card + Sanctuary Title + Slogan
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    compact ? 6 : 10,
+                    16,
+                    compact ? 12 : 16,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (!compact) ...[
+                        // Mini mood strip preview
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            for (final moodKey in const [
+                              'happy',
+                              'calm',
+                              'sad',
+                              'tired',
+                              'loved',
+                            ])
+                              Container(
+                                width: 32,
+                                height: 32,
+                                padding: const EdgeInsets.all(2),
+                                decoration: const BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.white,
+                                ),
+                                child: ClipOval(
+                                  child: Image.asset(
+                                    def.assets.moodAssetFor(moodKey),
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => const Icon(
+                                      Icons.circle,
+                                      size: 16,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      Row(
+                        children: [
+                          Text(style.emoji,
+                              style: const TextStyle(fontSize: 20)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              style.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontFamily: def.headingFontFamily ?? 'serif',
+                                fontWeight: FontWeight.w800,
+                                color: tokens.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        style.description,
+                        maxLines: compact ? 2 : 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: tokens.textSecondary,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
-
-              const Spacer(),
-
-              if (!style.isReady)
-                Center(
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      'UI Placeholder · In Design',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.90),
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-
-              const Spacer(),
-
-              // Simulated floating bottom dock
-              Container(
-                height: compact ? 18 : 22,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  color: Colors.white.withValues(alpha: 0.22),
-                  border:
-                      Border.all(color: Colors.white.withValues(alpha: 0.25)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: List.generate(
-                    4,
-                    (i) => Container(
-                      width: compact ? 10 : 12,
-                      height: compact ? 10 : 12,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: i == 0
-                            ? Colors.white
-                            : Colors.white.withValues(alpha: 0.45),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+            );
+          },
+        ),
+      ),
     );
   }
 }

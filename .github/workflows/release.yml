@@ -156,8 +156,9 @@ jobs:
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             mkdir -p ~/.android
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
-            keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:"
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/release-keystore.jks
+            cp android/release-keystore.jks ~/.android/debug.keystore
+            keytool -list -v -keystore android/release-keystore.jks -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:"
           else
             echo "Warning: ANDROID_KEYSTORE_BASE64 secret not set; using default runner debug keystore."
           fi
@@ -188,8 +189,12 @@ jobs:
             --dart-define=GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }} \
             --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}
 
-      - name: Package Android artifacts
+      - name: Verify signed APK certificate SHA-1 & Package Android artifacts
         run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
+          fi
           TAG="${{ needs.prepare.outputs.tag }}"
           mkdir -p release-assets
           cp build/app/outputs/flutter-apk/app-release.apk "release-assets/dear-diary-${TAG}-android-universal.apk"

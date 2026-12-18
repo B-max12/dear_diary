@@ -31,11 +31,24 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            val ciKeystore = file("../release-keystore.jks")
+            if (ciKeystore.exists()) {
+                storeFile = ciKeystore
+                storePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orElse("android").get()
+                keyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orElse("androiddebugkey").get()
+                keyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orElse("android").get()
+            } else {
+                // Local dev fallback: reuse standard debug keystore (same SHA-1)
+                initWith(signingConfigs.getByName("debug"))
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

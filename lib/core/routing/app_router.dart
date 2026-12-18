@@ -34,6 +34,7 @@ import '../../presentation/screens/relationships/relationship_directory_screen.d
 import '../../presentation/screens/home/home_shell.dart';
 import '../../presentation/screens/home/more_screen.dart';
 import '../../presentation/screens/home/nav_items.dart';
+import '../../presentation/screens/jade/calligraphy_entry_screen.dart';
 import '../../presentation/screens/onboarding/choose_ui_screen.dart';
 import '../../presentation/screens/onboarding/onboarding_flow_screen.dart';
 import '../../presentation/screens/guide/features_guide_screen.dart';
@@ -54,8 +55,10 @@ import '../../presentation/screens/security/lock_screen.dart';
 import '../../presentation/screens/security/security_settings_screen.dart';
 import '../../presentation/screens/settings/ai_settings_screen.dart';
 import '../../presentation/screens/settings/customizations_screen.dart';
+import '../../presentation/screens/settings/my_world_studio_screen.dart';
 import '../../presentation/screens/templates/guided_template_screen.dart';
 import '../../presentation/screens/templates/templates_screen.dart';
+import '../../presentation/screens/typewriter/typewriter_entry_screen.dart';
 import '../../presentation/screens/settings/data_backup_screen.dart';
 import '../../presentation/screens/settings/language_picker_screen.dart';
 import '../../presentation/screens/settings/settings_screen.dart';
@@ -113,6 +116,33 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((ref) {
         path: RouteNames.chooseUi,
         pageBuilder: (context, state) =>
             _fadePage(state: state, child: const ChooseUiScreen()),
+      ),
+      GoRoute(
+        path: RouteNames.typewriterEntry,
+        pageBuilder: (context, state) => _fadePage(
+          state: state,
+          child: TypewriterEntryScreen(
+            initialMoodId: state.uri.queryParameters['mood'],
+            initialTitle: state.uri.queryParameters['title'],
+            initialContent: state.uri.queryParameters['content'],
+          ),
+        ),
+      ),
+      GoRoute(
+        path: RouteNames.calligraphyEntry,
+        pageBuilder: (context, state) => _fadePage(
+          state: state,
+          child: CalligraphyEntryScreen(
+            initialMoodId: state.uri.queryParameters['mood'],
+            initialTitle: state.uri.queryParameters['title'],
+            initialContent: state.uri.queryParameters['content'],
+          ),
+        ),
+      ),
+      GoRoute(
+        path: RouteNames.myWorldStudio,
+        pageBuilder: (context, state) =>
+            _fadePage(state: state, child: const MyWorldStudioScreen()),
       ),
       // ── Main app shell ───────────────────────────────────────
       ShellRoute(

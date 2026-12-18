@@ -57,3 +57,5 @@ app.*.map.json
 *.jks
 *.keystore
 key.properties
+
+android/release-keystore.jks

@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_gif_icons.dart';
+import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../core/utils/date_format.dart';
 import '../../../domain/entities/app_customizations.dart';
 import '../../../domain/entities/category.dart';
@@ -27,6 +28,7 @@ import '../../widgets/on_this_day_card.dart';
 import '../../widgets/relax_sounds_sheet.dart';
 import '../../widgets/streak_flame_badge.dart';
 import '../../widgets/writing_templates_sheet.dart';
+import 'sanctuary_timeline_view.dart';
 
 /// Home timeline screen: simple clean greeting, floating quick actions,
 /// round icon-only write button, and today's entries with batch selection.
@@ -164,6 +166,11 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   Widget build(BuildContext context) {
     // Ensures default categories/moods are seeded (idempotent).
     ref.watch(lookupSeedingProvider);
+
+    final activeSanctuary = ref.watch(activeSanctuaryIdProvider);
+    if (activeSanctuary.usesSanctuaryChrome) {
+      return const SanctuaryTimelineView();
+    }
 
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;

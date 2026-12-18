@@ -24,17 +24,18 @@ void main() {
     expect(UserProfile.formatAgeYearsMonths(birth, ref), '24 yrs, 7 mos');
   });
 
-  test('AppUiStyle exposes Dear Diary Classic ready + 5 placeholders', () {
+  test('AppUiStyle exposes all 6 live Personal Sanctuaries', () {
     expect(AppUiStyle.values.length, 6);
-    expect(AppUiStyle.classicDearDiary.isReady, isTrue);
+    expect(AppUiStyle.values.every((s) => s.isReady), isTrue);
     expect(
-      AppUiStyle.values.where((s) => !s.isReady).map((s) => s.label).toList(),
+      AppUiStyle.values.map((s) => s.label).toList(),
       containsAll([
-        'Old Typewriter Look',
-        'Chinese Look',
-        'Polymorphism',
-        'Village (Cartoon)',
-        'Glassmorphism',
+        'Dear Diary Classic',
+        'Storybook',
+        'The Typewriter',
+        'Jade Serenity',
+        'Ethereal Glass',
+        'My World',
       ]),
     );
   });
@@ -82,7 +83,7 @@ void main() {
     // Screen 4: Choose a UI
     expect(find.text('Choose a UI'), findsOneWidget);
     expect(find.text('Dear Diary Classic'), findsOneWidget);
-    expect(find.text('READY NOW'), findsOneWidget);
+    expect(find.text('READY NOW'), findsWidgets);
   });
 
   testWidgets('ChooseUiScreen displays existing UI and placeholders', (tester) async {
