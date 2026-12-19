@@ -2,16 +2,16 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/theme_engine/sanctuary_theme_id.dart';
 import '../../domain/entities/gratitude_note.dart';
 
-/// Ultra-realistic 3D optical glass mason jar painter with:
-/// - Grounded ambient contact shadow & warm golden lantern-glow aura
-/// - Thick double-walled refractive glass base & curved specular reflections
-/// - Threaded glass neck & brass bail-wire collar
-/// - Sculpted 3D cork stopper with bevels, grain & smooth pop-and-tilt open kinematics
-/// - Gravity-settled rolled parchment scrolls tied with silk ribbons
-/// - Interactive shake-to-tumble ballistic scroll physics
-/// - Floating warm golden fireflies / stardust drifting inside the glass
+/// Theme-distinct optical vessel & gratitude slip painter supporting all 5
+/// Personal Sanctuaries + Classic:
+/// - Storybook: Warm star-lit mason jar with cork stopper & golden scrolls
+/// - Typewriter: Amber apothecary inkwell bottle with engraved brass cap & aged slips
+/// - Ethereal Glass: Iridescent twilight crystal dome with violet origami slips
+/// - Jade Serenity: Song-dynasty celadon jade vessel with wood finial & Xuan slips
+/// - My World / Classic: Custom accent or classic optical glass vessel
 class GratitudeJarPainter extends CustomPainter {
   const GratitudeJarPainter({
     required this.notes,
@@ -21,6 +21,10 @@ class GratitudeJarPainter extends CustomPainter {
     this.shakeProgress = 0.0,
     this.shakeSeed = 1,
     this.jarTitle = 'GRATITUDE JAR',
+    this.sanctuaryId = SanctuaryThemeId.classic,
+    this.droppingProgress,
+    this.droppingColorCode,
+    this.accentOverride,
   });
 
   final List<GratitudeNote> notes;
@@ -30,6 +34,10 @@ class GratitudeJarPainter extends CustomPainter {
   final double shakeProgress;
   final int shakeSeed;
   final String jarTitle;
+  final SanctuaryThemeId sanctuaryId;
+  final double? droppingProgress;
+  final int? droppingColorCode;
+  final Color? accentOverride;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -53,9 +61,16 @@ class GratitudeJarPainter extends CustomPainter {
       baseShadow,
     );
 
-    // 2. Warm internal lantern/firefly aura radiating softly behind the glass
+    // 2. Theme-specific internal aura radiating softly behind the vessel
     final glowIntensity = (0.14 + (notes.length.clamp(0, 30) / 30.0) * 0.18) *
         (0.88 + 0.12 * math.sin(ambientPhase * math.pi * 2));
+    final auraColor = switch (sanctuaryId) {
+      SanctuaryThemeId.etherealGlass => const Color(0xFF9F7AEA),
+      SanctuaryThemeId.jadeSerenity => const Color(0xFF48A98C),
+      SanctuaryThemeId.typewriter => const Color(0xFFD99B43),
+      SanctuaryThemeId.myWorld => accentOverride ?? const Color(0xFF8B5CF6),
+      _ => const Color(0xFFF6C667),
+    };
     final auraRect = Rect.fromCenter(
       center: Offset(w * 0.5, h * 0.62),
       width: w * 0.92,
@@ -66,40 +81,82 @@ class GratitudeJarPainter extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [
-            const Color(0xFFF6C667).withValues(alpha: glowIntensity),
-            const Color(0xFFE5A93C).withValues(alpha: glowIntensity * 0.35),
+            auraColor.withValues(alpha: glowIntensity),
+            auraColor.withValues(alpha: glowIntensity * 0.35),
             Colors.transparent,
           ],
         ).createShader(auraRect),
     );
 
-    // Build reusable outer glass silhouette path
+    // Build reusable outer glass/porcelain silhouette path
     final jarPath = _buildJarPath(w, h, jarTopY, jarBottomY, cornerRadius);
 
-    // 3. Back glass interior tint (subtle cyan-cream refractive depth)
+    // 3. Theme-distinct back vessel interior tint
+    final backColors = switch (sanctuaryId) {
+      SanctuaryThemeId.typewriter => isDark
+          ? [
+              const Color(0xFF6B4423).withValues(alpha: 0.34),
+              const Color(0xFF2B1C10).withValues(alpha: 0.24),
+              const Color(0xFF2B1C10).withValues(alpha: 0.22),
+              const Color(0xFF7A4E28).withValues(alpha: 0.36),
+            ]
+          : [
+              const Color(0xFFD7B284).withValues(alpha: 0.48),
+              const Color(0xFFF3E2C5).withValues(alpha: 0.26),
+              const Color(0xFFF3E2C5).withValues(alpha: 0.24),
+              const Color(0xFFCBA16E).withValues(alpha: 0.50),
+            ],
+      SanctuaryThemeId.etherealGlass => isDark
+          ? [
+              const Color(0xFF6D5BD0).withValues(alpha: 0.34),
+              const Color(0xFF221E48).withValues(alpha: 0.20),
+              const Color(0xFF221E48).withValues(alpha: 0.18),
+              const Color(0xFF8B6DE8).withValues(alpha: 0.36),
+            ]
+          : [
+              const Color(0xFFD8D0FA).withValues(alpha: 0.52),
+              const Color(0xFFF8F6FF).withValues(alpha: 0.25),
+              const Color(0xFFF8F6FF).withValues(alpha: 0.22),
+              const Color(0xFFC7DCF8).withValues(alpha: 0.54),
+            ],
+      SanctuaryThemeId.jadeSerenity => isDark
+          ? [
+              const Color(0xFF2E6857).withValues(alpha: 0.44),
+              const Color(0xFF16342A).withValues(alpha: 0.26),
+              const Color(0xFF16342A).withValues(alpha: 0.24),
+              const Color(0xFF3E836E).withValues(alpha: 0.46),
+            ]
+          : [
+              const Color(0xFFA7D4C2).withValues(alpha: 0.54),
+              const Color(0xFFEAF6F1).withValues(alpha: 0.28),
+              const Color(0xFFEAF6F1).withValues(alpha: 0.26),
+              const Color(0xFF9ACBB8).withValues(alpha: 0.56),
+            ],
+      _ => isDark
+          ? [
+              const Color(0xFF47606E).withValues(alpha: 0.24),
+              const Color(0xFF1A252C).withValues(alpha: 0.14),
+              const Color(0xFF1A252C).withValues(alpha: 0.12),
+              const Color(0xFF536F7D).withValues(alpha: 0.26),
+            ]
+          : [
+              const Color(0xFFCFE4EC).withValues(alpha: 0.42),
+              const Color(0xFFF7FBFD).withValues(alpha: 0.18),
+              const Color(0xFFF7FBFD).withValues(alpha: 0.16),
+              const Color(0xFFC2DBE6).withValues(alpha: 0.45),
+            ],
+    };
     final backGlassPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.centerLeft,
         end: Alignment.centerRight,
-        colors: isDark
-            ? [
-                const Color(0xFF47606E).withValues(alpha: 0.24),
-                const Color(0xFF1A252C).withValues(alpha: 0.14),
-                const Color(0xFF1A252C).withValues(alpha: 0.12),
-                const Color(0xFF536F7D).withValues(alpha: 0.26),
-              ]
-            : [
-                const Color(0xFFCFE4EC).withValues(alpha: 0.42),
-                const Color(0xFFF7FBFD).withValues(alpha: 0.18),
-                const Color(0xFFF7FBFD).withValues(alpha: 0.16),
-                const Color(0xFFC2DBE6).withValues(alpha: 0.45),
-              ],
+        colors: backColors,
         stops: const [0.0, 0.22, 0.78, 1.0],
       ).createShader(Rect.fromLTWH(0, jarTopY, w, jarBottomY - jarTopY));
     canvas.drawPath(jarPath, backGlassPaint);
 
-    // 4. Clipped interior contents: thick bottom glass meniscus + gravity-stacked
-    //    rolled parchment scrolls + golden drifting fireflies
+    // 4. Clipped interior contents: thick bottom meniscus + settled slips +
+    //    active falling slip passing behind the front glass rim + fireflies
     canvas.save();
     canvas.clipPath(jarPath);
 
@@ -118,10 +175,28 @@ class GratitudeJarPainter extends CustomPainter {
         ).createShader(baseGlassRect),
     );
 
-    // Draw gravity-settled rolled scrolls (up to 36 visible layered scrolls)
+    // Draw gravity-settled rolled slips
     _paintSettledScrolls(canvas, w, h, jarTopY, jarBottomY);
 
-    // Draw softly glowing drifting fireflies / stardust motes inside the glass
+    // Falling slip passing smoothly behind the vessel rim & settling onto pile
+    if (droppingProgress != null && droppingProgress! >= 0.34) {
+      final dropT = ((droppingProgress! - 0.34) / 0.56).clamp(0.0, 1.0);
+      final easeT = Curves.bounceOut.transform(dropT);
+      final targetY = (jarBottomY - 26.0 - (notes.length.clamp(0, 24) ~/ 4) * 16.0)
+          .clamp(jarTopY + 42.0, jarBottomY - 22.0);
+      final slipY = (jarTopY - 12.0) + (targetY - (jarTopY - 12.0)) * easeT;
+      final slipX = w * 0.5 + math.sin(dropT * math.pi * 2) * 8.0 * (1.0 - dropT);
+      _drawRolledScroll(
+        canvas: canvas,
+        center: Offset(slipX, slipY),
+        width: 44.0,
+        height: 15.0,
+        angle: (1.0 - dropT) * 0.32,
+        baseColor: Color(droppingColorCode ?? 0xFFE5A93C),
+      );
+    }
+
+    // Draw softly glowing drifting fireflies / motes inside the vessel
     _paintFireflies(canvas, w, h, jarTopY, jarBottomY);
 
     canvas.restore();
@@ -575,5 +650,9 @@ class GratitudeJarPainter extends CustomPainter {
       oldDelegate.ambientPhase != ambientPhase ||
       oldDelegate.shakeProgress != shakeProgress ||
       oldDelegate.shakeSeed != shakeSeed ||
-      oldDelegate.jarTitle != jarTitle;
+      oldDelegate.jarTitle != jarTitle ||
+      oldDelegate.sanctuaryId != sanctuaryId ||
+      oldDelegate.droppingProgress != droppingProgress ||
+      oldDelegate.droppingColorCode != droppingColorCode ||
+      oldDelegate.accentOverride != accentOverride;
 }

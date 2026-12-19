@@ -236,6 +236,55 @@ class CustomizationsScreen extends ConsumerWidget {
           ),
 
           const Divider(height: 28),
+          _SectionHeader(title: 'Glass & Performance', theme: theme),
+          SwitchListTile(
+            secondary: const Icon(Icons.blur_on_rounded),
+            title: const Text('Liquid Glass on Floating Bars'),
+            subtitle: const Text('Translucent optical glass styling on floating navigation and tool bars'),
+            value: custom.liquidGlassFloatingBars,
+            onChanged: notifier.setLiquidGlassFloatingBars,
+          ),
+          ListTile(
+            leading: const Icon(Icons.layers_outlined),
+            title: const Text('Glass Style'),
+            subtitle: Text('${custom.glassStyle.label} · ${custom.glassStyle.description}'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _pickGlassStyle(context, custom, notifier),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.gradient_rounded),
+            title: const Text('Frosted Top Edge on Scroll'),
+            subtitle: const Text('Subtle frosted header fade while scrolling long lists'),
+            value: custom.frostedTopEdgeOnScroll,
+            onChanged: notifier.setFrostedTopEdgeOnScroll,
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.blur_off_rounded),
+            title: const Text('Reduce Dynamic Blur'),
+            subtitle: const Text('Replace live blur passes with crisp solid fills'),
+            value: custom.reduceDynamicBlur,
+            onChanged: notifier.setReduceDynamicBlur,
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.wb_iridescent_outlined),
+            title: const Text('Lighter Liquid Glass'),
+            subtitle: const Text('Airier translucency with softer blur radius'),
+            value: custom.lighterLiquidGlass,
+            onChanged: notifier.setLighterLiquidGlass,
+          ),
+          ListTile(
+            leading: const Icon(Icons.speed_rounded),
+            title: const Text('Lite Mode'),
+            subtitle: Text(
+              custom.liteMode == LiteModeSetting.auto && custom.autoLiteEngaged
+                  ? 'Automatic (Engaged due to frame drops)'
+                  : '${custom.liteMode.label} · ${custom.liteMode.description}',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _pickLiteMode(context, custom, notifier),
+          ),
+
+          const Divider(height: 28),
           _SectionHeader(title: 'Advanced', theme: theme),
           ListTile(
             leading: const AnimatedGifIcon(
@@ -796,6 +845,82 @@ class CustomizationsScreen extends ConsumerWidget {
             ),
           );
         },
+      ),
+    );
+  }
+
+  void _pickGlassStyle(
+    BuildContext context,
+    AppCustomizations custom,
+    AppCustomizationsNotifier notifier,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                'Glass Style',
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
+            ),
+            for (final style in LiquidGlassStyle.values)
+              ListTile(
+                title: Text(style.label),
+                subtitle: Text(style.description),
+                trailing: custom.glassStyle == style
+                    ? Icon(Icons.check_circle,
+                        color: Theme.of(ctx).colorScheme.primary)
+                    : null,
+                onTap: () {
+                  notifier.setGlassStyle(style);
+                  Navigator.pop(ctx);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _pickLiteMode(
+    BuildContext context,
+    AppCustomizations custom,
+    AppCustomizationsNotifier notifier,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                'Lite Mode (Performance)',
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
+            ),
+            for (final mode in LiteModeSetting.values)
+              ListTile(
+                title: Text(mode.label),
+                subtitle: Text(mode.description),
+                trailing: custom.liteMode == mode
+                    ? Icon(Icons.check_circle,
+                        color: Theme.of(ctx).colorScheme.primary)
+                    : null,
+                onTap: () {
+                  notifier.setLiteMode(mode);
+                  Navigator.pop(ctx);
+                },
+              ),
+          ],
+        ),
       ),
     );
   }

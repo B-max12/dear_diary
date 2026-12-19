@@ -2,24 +2,28 @@ import 'dart:convert';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/routing/navigation_extensions.dart';
 import '../../../core/routing/route_names.dart';
+import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../domain/entities/writing_template.dart';
+import '../../providers/customization_providers.dart';
 
-/// StoryPad-inspired Templates Hub with a curated Gallery tab and
-/// customizable "My Templates" tab (create, edit, delete, 1-tap use)
-/// fully wrapped in tactile glassmorphism.
-class TemplatesScreen extends StatefulWidget {
+/// Unified offline Guided Writing Templates Gallery (Section 04):
+/// Compact categorized gallery → read-only preview (creates nothing) →
+/// single double-tap-protected "Use this template" → independent editable draft.
+class TemplatesScreen extends ConsumerStatefulWidget {
   const TemplatesScreen({super.key});
 
   @override
-  State<TemplatesScreen> createState() => _TemplatesScreenState();
+  ConsumerState<TemplatesScreen> createState() => _TemplatesScreenState();
 }
 
-class _TemplatesScreenState extends State<TemplatesScreen>
+class _TemplatesScreenState extends ConsumerState<TemplatesScreen>
     with SingleTickerProviderStateMixin {
   static const String _prefsKey = 'dear_diary.custom_templates.v1';
 
@@ -91,9 +95,139 @@ class _TemplatesScreenState extends State<TemplatesScreen>
     } catch (_) {}
   }
 
-  void _useTemplate(WritingTemplate template) {
-    AppHaptics.mediumImpact();
-    context.push(RouteNames.guidedTemplate, extra: template);
+  bool _openingTemplate = false;
+
+  /// Opens a strictly read-only preview of [template] (creates NO draft or entry).
+  /// One double-tap-protected "Use this template" button launches an independent
+  /// editable guided draft while preserving gallery scroll position.
+  Future<void> _openPreview(WritingTemplate template) async {
+    AppHaptics.selection();
+    final locale = ref.read(appCustomizationsProvider).localeCode;
+    final localized = template.localizedFor(locale);
+    final isRtl = RegExp(r'[\u0600-\u06FF]').hasMatch(localized.title);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) {
+        var launching = false;
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) => SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Text(localized.emoji, style: const TextStyle(fontSize: 28)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              localized.title,
+                              textDirection:
+                                  isRtl ? TextDirection.rtl : TextDirection.ltr,
+                              style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              localized.subtitle,
+                              textDirection:
+                                  isRtl ? TextDirection.rtl : TextDirection.ltr,
+                              style: Theme.of(ctx).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (localized.note != null && localized.note!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Theme.of(ctx)
+                            .colorScheme
+                            .primaryContainer
+                            .withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        localized.note!,
+                        textDirection:
+                            isRtl ? TextDirection.rtl : TextDirection.ltr,
+                        style: Theme.of(ctx)
+                            .textTheme
+                            .bodySmall
+                            ?.copyWith(fontStyle: FontStyle.italic),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  Text(
+                    'Preview (Read-only)',
+                    style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  const SizedBox(height: 8),
+                  for (var i = 0; i < localized.promptSections.length; i++) ...[
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Theme.of(ctx)
+                              .colorScheme
+                              .outlineVariant
+                              .withValues(alpha: 0.6),
+                        ),
+                      ),
+                      child: Text(
+                        '${i + 1}. ${localized.promptSections[i]}',
+                        textDirection:
+                            isRtl ? TextDirection.rtl : TextDirection.ltr,
+                        style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 48,
+                    child: FilledButton.icon(
+                      key: const Key('template_preview_use_button'),
+                      icon: const Icon(Icons.edit_note_rounded),
+                      label: const Text('Use this template'),
+                      onPressed: launching || _openingTemplate
+                          ? null
+                          : () {
+                              setSheetState(() => launching = true);
+                              _openingTemplate = true;
+                              Navigator.of(ctx).pop();
+                              AppHaptics.mediumImpact();
+                              context
+                                  .push(RouteNames.guidedTemplate, extra: localized)
+                                  .whenComplete(() => _openingTemplate = false);
+                            },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _showEditTemplateSheet({WritingTemplate? existing}) async {
@@ -263,15 +397,36 @@ class _TemplatesScreenState extends State<TemplatesScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final filteredGallery = _selectedCategory == null
-        ? _galleryTemplates
-        : _galleryTemplates
-            .where((t) => t.category == _selectedCategory)
-            .toList();
+    final custom = ref.watch(appCustomizationsProvider);
+    final sanctuaryDef = ref.watch(activeSanctuaryThemeProvider);
+    final atmosphere = ref.watch(sanctuaryAtmosphereProvider);
+    final isNight = atmosphere.resolveIsNight(theme.brightness, DateTime.now());
+    final useSanctuary = sanctuaryDef.id.usesSanctuaryChrome;
+    final tokens = sanctuaryDef.tokensFor(isNight);
+
+    final filteredGallery = (_selectedCategory == null
+            ? _galleryTemplates
+            : _galleryTemplates
+                .where((t) => t.category == _selectedCategory)
+                .toList())
+        .map((t) => t.localizedFor(custom.localeCode))
+        .toList();
 
     return Scaffold(
+      backgroundColor: useSanctuary ? tokens.background : null,
       appBar: AppBar(
-        title: const Text('StoryPad Templates'),
+        backgroundColor: useSanctuary ? tokens.surface : null,
+        foregroundColor: useSanctuary ? tokens.textPrimary : null,
+        leading: const AppBackButton(),
+        title: Text(
+          'Guided Templates',
+          style: useSanctuary
+              ? TextStyle(
+                  fontFamily: sanctuaryDef.headingFontFamily ?? 'serif',
+                  fontWeight: FontWeight.w700,
+                )
+              : null,
+        ),
         bottom: TabBar(
           controller: _tabController,
           tabs: [
@@ -325,6 +480,7 @@ class _TemplatesScreenState extends State<TemplatesScreen>
               ),
               Expanded(
                 child: ListView.separated(
+                  key: const PageStorageKey<String>('templates_gallery_scroll'),
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 92),
                   itemCount: filteredGallery.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 12),
@@ -545,9 +701,9 @@ class _TemplatesScreenState extends State<TemplatesScreen>
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    onPressed: () => _useTemplate(template),
-                    icon: const Icon(Icons.edit_note_rounded, size: 18),
-                    label: const Text('Use Template'),
+                    onPressed: () => _openPreview(template),
+                    icon: const Icon(Icons.visibility_outlined, size: 18),
+                    label: const Text('Preview'),
                   ),
                 ),
               ],

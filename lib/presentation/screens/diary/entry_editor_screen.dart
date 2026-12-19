@@ -1318,16 +1318,19 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
                 ),
               ),
         actions: [
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 10, horizontal: 2),
-            child: AmbientSoundPill(),
-          ),
-          IconButton(
-            icon: const Icon(Icons.auto_stories_outlined),
-            tooltip: 'StoryPad Templates',
-            onPressed: _isStamped ? null : _pickAndApplyTemplate,
-          ),
-          if (MediaQuery.sizeOf(context).width >= 370)
+          if (MediaQuery.sizeOf(context).width >= 410 &&
+              MediaQuery.textScalerOf(context).scale(1.0) <= 1.2)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+              child: AmbientSoundPill(),
+            ),
+          if (MediaQuery.sizeOf(context).width >= 380)
+            IconButton(
+              icon: const Icon(Icons.auto_stories_outlined),
+              tooltip: 'Guided Templates',
+              onPressed: _isStamped ? null : _pickAndApplyTemplate,
+            ),
+          if (MediaQuery.sizeOf(context).width >= 430)
             IconButton(
               icon: const Icon(Icons.palette_outlined),
               tooltip: 'Notebook style',

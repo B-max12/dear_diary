@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/routing/navigation_extensions.dart';
 import '../../../core/routing/route_names.dart';
+import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../core/utils/date_format.dart';
 import '../../../domain/entities/category.dart';
 import '../../../domain/entities/diary_entry.dart';
@@ -60,11 +61,27 @@ class StatisticsScreen extends ConsumerWidget {
         const <Category>[];
     final displayMoods =
         ref.watch(displayMoodsProvider).value ?? const <Mood>[];
+    final sanctuaryDef = ref.watch(activeSanctuaryThemeProvider);
+    final atmosphere = ref.watch(sanctuaryAtmosphereProvider);
+    final isNight = atmosphere.resolveIsNight(theme.brightness, DateTime.now());
+    final useSanctuary = sanctuaryDef.id.usesSanctuaryChrome;
+    final tokens = sanctuaryDef.tokensFor(isNight);
 
     return Scaffold(
+      backgroundColor: useSanctuary ? tokens.background : null,
       appBar: AppBar(
+        backgroundColor: useSanctuary ? tokens.surface : null,
+        foregroundColor: useSanctuary ? tokens.textPrimary : null,
         leading: const AppBackButton(),
-        title: const Text('Statistics'),
+        title: Text(
+          'Statistics',
+          style: useSanctuary
+              ? TextStyle(
+                  fontFamily: sanctuaryDef.headingFontFamily ?? 'serif',
+                  fontWeight: FontWeight.w700,
+                )
+              : null,
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),

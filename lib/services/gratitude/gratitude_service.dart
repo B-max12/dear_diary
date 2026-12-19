@@ -10,16 +10,43 @@ import '../../domain/entities/gratitude_jar.dart';
 import '../../domain/entities/gratitude_note.dart';
 
 class GratitudeService {
+  GratitudeService({Future<Directory> Function()? directoryResolver})
+      : _directoryResolver = directoryResolver;
+
   static GratitudeService? _instance;
   static GratitudeService get instance => _instance ??= GratitudeService();
 
+  /// Replaces the singleton for deterministic testing.
+  @visibleForTesting
+  static void setInstanceForTest(GratitudeService? service) {
+    _instance = service;
+  }
+
+  final Future<Directory> Function()? _directoryResolver;
   File? _file;
   File? _jarsFile;
   final Random _random = Random();
 
+  Future<Directory> _resolveDir() async {
+    if (_directoryResolver != null) {
+      return _directoryResolver();
+    }
+    return getApplicationDocumentsDirectory();
+  }
+
+  Future<void> _atomicWriteString(File target, String content) async {
+    final parent = target.parent;
+    if (!await parent.exists()) {
+      await parent.create(recursive: true);
+    }
+    final tmp = File('${target.path}.tmp.${DateTime.now().microsecondsSinceEpoch}');
+    await tmp.writeAsString(content, flush: true);
+    await tmp.rename(target.path);
+  }
+
   Future<File> _getJarsFile() async {
     if (_jarsFile != null) return _jarsFile!;
-    final dir = await getApplicationDocumentsDirectory();
+    final dir = await _resolveDir();
     final file = File('${dir.path}/gratitude_jars.json');
     if (!file.existsSync()) {
       final initialJar = GratitudeJar(
@@ -27,7 +54,7 @@ class GratitudeService {
         name: 'Jar #1',
         startDate: DateTime.now(),
       );
-      file.writeAsStringSync(jsonEncode([initialJar.toJson()]));
+      await _atomicWriteString(file, jsonEncode([initialJar.toJson()]));
     }
     _jarsFile = file;
     return file;
@@ -62,12 +89,11 @@ class GratitudeService {
   }
 
   Future<void> saveJars(List<GratitudeJar> jars) async {
-    try {
-      final file = await _getJarsFile();
-      await file.writeAsString(jsonEncode(jars.map((j) => j.toJson()).toList()));
-    } catch (e) {
-      debugPrint('Error saving gratitude jars: $e');
-    }
+    final file = await _getJarsFile();
+    await _atomicWriteString(
+      file,
+      jsonEncode(jars.map((j) => j.toJson()).toList()),
+    );
   }
 
   Future<void> renameJar(String jarId, String newName) async {
@@ -83,10 +109,10 @@ class GratitudeService {
 
   Future<File> _getFile() async {
     if (_file != null) return _file!;
-    final dir = await getApplicationDocumentsDirectory();
+    final dir = await _resolveDir();
     final file = File('${dir.path}/gratitude_notes.json');
     if (!file.existsSync()) {
-      file.writeAsStringSync(jsonEncode([]));
+      await _atomicWriteString(file, jsonEncode([]));
     }
     _file = file;
     return file;
@@ -107,7 +133,6 @@ class GratitudeService {
               userId == 'local_user' ||
               e.userId == 'local_user')
           .toList();
-      // Sort newest first
       notes.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return notes;
     } catch (e) {
@@ -116,14 +141,12 @@ class GratitudeService {
     }
   }
 
+  /// Durably persists [notes] atomically and propagates I/O failures so the UI
+  /// never reports false success and always retains failed drafts for retry.
   Future<void> saveNotes(List<GratitudeNote> notes) async {
-    try {
-      final file = await _getFile();
-      final content = jsonEncode(notes.map((e) => e.toJson()).toList());
-      await file.writeAsString(content);
-    } catch (e) {
-      debugPrint('Error saving gratitude notes: $e');
-    }
+    final file = await _getFile();
+    final content = jsonEncode(notes.map((e) => e.toJson()).toList());
+    await _atomicWriteString(file, content);
   }
 
   Future<GratitudeNote> addNote({
@@ -131,6 +154,11 @@ class GratitudeService {
     required String text,
     int colorCode = 0xFFE5A93C,
   }) async {
+    final cleaned = text.trim();
+    if (cleaned.isEmpty) {
+      throw ArgumentError('Gratitude note cannot be empty.');
+    }
+
     final existing = await loadNotes(userId);
     final jars = await loadJars();
     var activeJar = jars.firstWhere(
@@ -140,7 +168,6 @@ class GratitudeService {
 
     final notesInActive = existing.where((n) => n.jarId == activeJar.id).length;
     if (notesInActive >= activeJar.maxNotes) {
-      // Seal full jar and create a new empty jar
       final idx = jars.indexWhere((j) => j.id == activeJar.id);
       if (idx != -1) {
         jars[idx] = activeJar.copyWith(
@@ -158,16 +185,15 @@ class GratitudeService {
       await saveJars(jars);
     }
 
-    // Randomize slight tilt and scatter inside jar
-    final rotation = (_random.nextDouble() * 0.4) - 0.2; // -0.2 to +0.2 rad
-    final relX = 0.25 + (_random.nextDouble() * 0.5); // 0.25 to 0.75
-    final relY = 0.35 + (_random.nextDouble() * 0.45); // 0.35 to 0.80
+    final rotation = (_random.nextDouble() * 0.4) - 0.2;
+    final relX = 0.25 + (_random.nextDouble() * 0.5);
+    final relY = 0.35 + (_random.nextDouble() * 0.45);
 
     final newNote = GratitudeNote(
       id: AppUuid.generate(),
       userId: userId,
       jarId: activeJar.id,
-      note: text.trim(),
+      note: cleaned,
       colorCode: colorCode,
       createdAt: DateTime.now(),
       rotation: rotation,
@@ -178,7 +204,6 @@ class GratitudeService {
     existing.insert(0, newNote);
     await saveNotes(existing);
 
-    // Check if adding this note just filled the jar to 200
     final newCount = existing.where((n) => n.jarId == activeJar.id).length;
     if (newCount >= activeJar.maxNotes) {
       final idx = jars.indexWhere((j) => j.id == activeJar.id);

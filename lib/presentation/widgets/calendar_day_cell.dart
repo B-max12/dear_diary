@@ -55,40 +55,48 @@ class CalendarDayCell extends StatelessWidget {
           opacity: isFuture ? 0.45 : 1,
           child: Stack(
             children: [
-              Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '${date.day}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: isToday ? FontWeight.w700 : null,
-                    ),
-                  ),
-                  if (count > 0)
-                    mood != null
-                        ? AnimatedStoryPadEmoji(
-                            emoji: mood!.icon,
-                            size: 17,
-                          )
-                        : const Text('•', style: TextStyle(fontSize: 14))
-                  else
-                    const SizedBox(height: 14),
-                  Row(
+              Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      for (var i = 0; i < dots; i++)
-                        Container(
-                          width: 4,
-                          height: 4,
-                          margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primary,
-                            shape: BoxShape.circle,
-                          ),
+                      Text(
+                        '${date.day}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: isToday || isSelected ? FontWeight.w700 : null,
+                        ),
+                      ),
+                      if (count > 0)
+                        mood != null
+                            ? AnimatedStoryPadEmoji(
+                                emoji: mood!.icon,
+                                size: 15,
+                              )
+                            : const Text('•', style: TextStyle(fontSize: 12))
+                      else
+                        const SizedBox(height: 6),
+                      if (dots > 0)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            for (var i = 0; i < dots; i++)
+                              Container(
+                                width: 4,
+                                height: 4,
+                                margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.primary,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                          ],
                         ),
                     ],
                   ),
-                ],
+                ),
               ),
               if (day?.hasMedia == true)
                 Positioned(

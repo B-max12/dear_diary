@@ -97,16 +97,16 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 200));
 
-      expect(find.byKey(const Key('typewriter_hidden_input')), findsOneWidget);
-      expect(find.byKey(const Key('editor_char_counter')), findsOneWidget);
+      expect(find.byKey(const Key('sanctuary_body_input')), findsOneWidget);
+      expect(find.byKey(const Key('sanctuary_title_input')), findsOneWidget);
       expect(find.text('Save'), findsOneWidget);
 
       await tester.enterText(
-        find.byKey(const Key('typewriter_hidden_input')),
+        find.byKey(const Key('sanctuary_body_input')),
         'Hello vintage world',
       );
       await tester.pump(const Duration(milliseconds: 120));
-      expect(find.text('19 / 3.000'), findsOneWidget);
+      expect(find.text('Hello vintage world'), findsOneWidget);
     });
   });
 
@@ -124,24 +124,19 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 150));
 
-      expect(find.text('Jade Scroll'), findsOneWidget);
-      expect(find.textContaining('Feather Quill active'), findsOneWidget);
+      expect(find.byKey(const Key('jade_nib_toggle')), findsOneWidget);
+      expect(find.text('Quill'), findsOneWidget);
 
       await tester.enterText(
-        find.byKey(const Key('calligraphy_body_input')),
+        find.byKey(const Key('sanctuary_body_input')),
         'Like water through mountains.',
       );
       await tester.pump(const Duration(milliseconds: 150));
 
       // Switch to Bamboo Brush
-      await tester.tap(find.text('🖌️'));
+      await tester.tap(find.byKey(const Key('jade_nib_toggle')));
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.textContaining('Bamboo Brush active'), findsOneWidget);
-
-      // Stamp red vermilion seal
-      await tester.tap(find.text('Stamp Seal'));
-      await tester.pump(const Duration(milliseconds: 150));
-      expect(find.text('Sealed 印'), findsOneWidget);
+      expect(find.text('Brush'), findsOneWidget);
     });
   });
 

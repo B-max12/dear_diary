@@ -17,6 +17,11 @@ class AppLanguageOption {
 /// 21 languages matching StoryPad's localization catalog plus Urdu.
 abstract final class AppLocalizations {
   static const List<AppLanguageOption> supportedLanguages = [
+    AppLanguageOption(
+      code: 'system',
+      nativeName: 'System Default',
+      englishName: 'Follow Device Language',
+    ),
     AppLanguageOption(code: 'en', nativeName: 'English', englishName: 'English'),
     AppLanguageOption(code: 'ur', nativeName: 'اردو', englishName: 'Urdu', isRtl: true),
     AppLanguageOption(code: 'ar', nativeName: 'العربية', englishName: 'Arabic', isRtl: true),
@@ -39,6 +44,22 @@ abstract final class AppLocalizations {
     AppLanguageOption(code: 'km', nativeName: 'ភាសាខ្មែរ', englishName: 'Khmer'),
   ];
 
+  /// Resolves `'system'` against the current platform locale language code,
+  /// falling back to `'en'` when unsupported.
+  static String resolveEffectiveCode(String code) {
+    if (code != 'system') return code;
+    try {
+      final deviceLang =
+          WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+      final match = supportedLanguages
+          .where((l) => l.code != 'system' && l.code == deviceLang)
+          .firstOrNull;
+      return match?.code ?? 'en';
+    } catch (_) {
+      return 'en';
+    }
+  }
+
   static AppLanguageOption optionFor(String code) {
     return supportedLanguages.firstWhere(
       (l) => l.code == code,
@@ -46,7 +67,8 @@ abstract final class AppLocalizations {
     );
   }
 
-  static bool isRtl(String code) => optionFor(code).isRtl;
+  static bool isRtl(String code) =>
+      optionFor(resolveEffectiveCode(code)).isRtl;
 
   static TextDirection directionFor(String code) =>
       isRtl(code) ? TextDirection.rtl : TextDirection.ltr;
@@ -371,7 +393,8 @@ abstract final class AppLocalizations {
   };
 
   static String tr(String code, String key) {
-    return _strings[code]?[key] ?? _strings['en']![key] ?? key;
+    final effective = resolveEffectiveCode(code);
+    return _strings[effective]?[key] ?? _strings['en']![key] ?? key;
   }
 }
 

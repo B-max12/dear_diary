@@ -76,6 +76,7 @@ abstract final class RouteNames {
   static const String languagePicker = '/settings/language';
   static const String templates = '/templates';
   static const String guidedTemplate = '/templates/guided';
+  static const String community = '/community';
 
 
   /// Typed path builder for a single entry.

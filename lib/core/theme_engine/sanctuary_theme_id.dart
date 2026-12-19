@@ -119,8 +119,7 @@ enum SanctuaryAtmosphere {
       SanctuaryAtmosphere.night => true,
       SanctuaryAtmosphere.morning || SanctuaryAtmosphere.afternoon => false,
       SanctuaryAtmosphere.evening => platformBrightness == Brightness.dark,
-      SanctuaryAtmosphere.auto =>
-        platformBrightness == Brightness.dark || now.hour >= 20 || now.hour < 6,
+      SanctuaryAtmosphere.auto => platformBrightness == Brightness.dark,
     };
   }
 }

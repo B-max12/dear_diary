@@ -115,31 +115,34 @@ class _SanctuaryTimelineViewState extends ConsumerState<SanctuaryTimelineView> {
           // Main natural scrolling timeline
           CustomScrollView(
             slivers: [
-              // ── Illustrated Hero Header (extends behind status bar) ──
+              // ── Illustrated Hero Header + Overlapping Greeting Card (single Stack so card never clips under header) ──
               SliverToBoxAdapter(
-                child: SanctuaryHeroHeader(
-                  def: def,
-                  isNight: isNight,
-                  appTitle: custom.effectiveAppName,
-                  onSearch: () => context.push(RouteNames.search),
-                  onLock: _handleLockAction,
-                  onSounds: () => showRelaxSoundsSheet(context),
-                ),
-              ),
-
-              // ── Overlapping Greeting Parchment / Glass Card ──
-              SliverToBoxAdapter(
-                child: Transform.translate(
-                  offset: const Offset(0, -24),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: SanctuaryGreetingCard(
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    SanctuaryHeroHeader(
                       def: def,
                       isNight: isNight,
-                      dateLabel: DiaryDateFormat.longDate(now),
-                      greeting: greeting,
+                      appTitle: custom.effectiveAppName,
+                      onSearch: () => context.push(RouteNames.search),
+                      onLock: _handleLockAction,
+                      onSounds: () => showRelaxSoundsSheet(context),
                     ),
-                  ),
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        216 + MediaQuery.paddingOf(context).top,
+                        16,
+                        12,
+                      ),
+                      child: SanctuaryGreetingCard(
+                        def: def,
+                        isNight: isNight,
+                        dateLabel: DiaryDateFormat.longDate(now),
+                        greeting: greeting,
+                      ),
+                    ),
+                  ],
                 ),
               ),
 
@@ -339,7 +342,7 @@ class _SanctuaryTimelineViewState extends ConsumerState<SanctuaryTimelineView> {
                       ),
                       _QuickSanctuaryChip(
                         icon: Icons.dashboard_customize_outlined,
-                        label: 'Daily Reflections',
+                        label: 'Templates',
                         tokens: tokens,
                         onTap: () => context.push(RouteNames.templates),
                       ),
@@ -349,14 +352,6 @@ class _SanctuaryTimelineViewState extends ConsumerState<SanctuaryTimelineView> {
                           label: 'Edit My World',
                           tokens: tokens,
                           onTap: () => context.push(RouteNames.myWorldStudio),
-                        ),
-                      if (def.id == SanctuaryThemeId.typewriter ||
-                          def.id == SanctuaryThemeId.jadeSerenity)
-                        _QuickSanctuaryChip(
-                          icon: Icons.edit_note_rounded,
-                          label: 'Rich Editor',
-                          tokens: tokens,
-                          onTap: () => context.push(RouteNames.diaryNew),
                         ),
                     ],
                   ),

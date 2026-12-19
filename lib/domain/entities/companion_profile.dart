@@ -26,6 +26,22 @@ enum CompanionRelationshipStyle {
   final String promptInstruction;
 }
 
+/// Privacy & diary context boundary for Safina AI Companion.
+enum SafinaMemoryMode {
+  /// Disables all persistent diary/personal memory context.
+  off('Off', 'No diary entries or saved memories are read'),
+
+  /// Keeps context strictly to the current chat session.
+  thisChatOnly('This Chat Only', 'Remembers only messages in this chat'),
+
+  /// Allows Safina to search & reference approved diary categories.
+  selectedDiaries('Selected Diaries', 'Reads only approved diary entries');
+
+  const SafinaMemoryMode(this.label, this.description);
+  final String label;
+  final String description;
+}
+
 /// Customizable AI Companion persona (defaults to Safina).
 class CompanionProfile {
   const CompanionProfile({
@@ -34,6 +50,8 @@ class CompanionProfile {
     this.userNickname = '',
     this.customMemories = const [],
     this.webSearchEnabled = true,
+    this.memoryMode = SafinaMemoryMode.selectedDiaries,
+    this.allowedCategoryIds = const [],
   });
 
   final String name;
@@ -41,6 +59,22 @@ class CompanionProfile {
   final String userNickname;
   final List<String> customMemories;
   final bool webSearchEnabled;
+  final SafinaMemoryMode memoryMode;
+
+  /// When [memoryMode] is [SafinaMemoryMode.selectedDiaries]:
+  /// - Empty list means all non-locked user diaries are approved.
+  /// - Non-empty list restricts retrieval strictly to entries whose categoryId
+  ///   is in [allowedCategoryIds] (or `'__uncategorized__'` for uncategorized).
+  final List<String> allowedCategoryIds;
+
+  bool isEntryPermitted(String? categoryId) {
+    if (memoryMode != SafinaMemoryMode.selectedDiaries) return false;
+    if (allowedCategoryIds.isEmpty) return true;
+    final key = (categoryId == null || categoryId.isEmpty)
+        ? '__uncategorized__'
+        : categoryId;
+    return allowedCategoryIds.contains(key);
+  }
 
   String get effectiveName => name.trim().isEmpty ? 'Safina' : name.trim();
 
@@ -50,6 +84,8 @@ class CompanionProfile {
     String? userNickname,
     List<String>? customMemories,
     bool? webSearchEnabled,
+    SafinaMemoryMode? memoryMode,
+    List<String>? allowedCategoryIds,
   }) {
     return CompanionProfile(
       name: name ?? this.name,
@@ -57,6 +93,8 @@ class CompanionProfile {
       userNickname: userNickname ?? this.userNickname,
       customMemories: customMemories ?? this.customMemories,
       webSearchEnabled: webSearchEnabled ?? this.webSearchEnabled,
+      memoryMode: memoryMode ?? this.memoryMode,
+      allowedCategoryIds: allowedCategoryIds ?? this.allowedCategoryIds,
     );
   }
 
@@ -66,6 +104,8 @@ class CompanionProfile {
         'userNickname': userNickname,
         'customMemories': customMemories,
         'webSearchEnabled': webSearchEnabled,
+        'memoryMode': memoryMode.name,
+        'allowedCategoryIds': allowedCategoryIds,
       };
 
   factory CompanionProfile.fromJson(Map<String, dynamic> json) {
@@ -76,9 +116,19 @@ class CompanionProfile {
             .byName(json['relationshipStyle'] as String);
       }
     } catch (_) {}
+    SafinaMemoryMode mode = SafinaMemoryMode.selectedDiaries;
+    try {
+      if (json['memoryMode'] is String) {
+        mode = SafinaMemoryMode.values.byName(json['memoryMode'] as String);
+      }
+    } catch (_) {}
     final rawMemories = json['customMemories'];
     final memories = rawMemories is List
         ? rawMemories.whereType<String>().where((s) => s.trim().isNotEmpty).toList()
+        : const <String>[];
+    final rawAllowed = json['allowedCategoryIds'];
+    final allowed = rawAllowed is List
+        ? rawAllowed.whereType<String>().where((s) => s.trim().isNotEmpty).toList()
         : const <String>[];
     return CompanionProfile(
       name: (json['name'] as String?) ?? 'Safina',
@@ -86,6 +136,8 @@ class CompanionProfile {
       userNickname: (json['userNickname'] as String?) ?? '',
       customMemories: memories,
       webSearchEnabled: (json['webSearchEnabled'] as bool?) ?? true,
+      memoryMode: mode,
+      allowedCategoryIds: allowed,
     );
   }
 

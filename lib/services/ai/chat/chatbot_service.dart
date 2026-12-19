@@ -13,6 +13,7 @@ import '../search/web_search_service.dart';
 import '../tools/delete_tools_service.dart';
 import '../tools/edit_tools_service.dart';
 import 'intent_classifier.dart';
+import 'safina_date_query_parser.dart';
 
 /// Chat modes for Safina AI Companion.
 enum ChatMode {
@@ -75,6 +76,8 @@ class ChatbotService {
 
     final profile = await CompanionProfile.loadFromPrefs();
     final companionName = profile.effectiveName;
+    final detectedLanguage = SafinaDateQueryParser.detectLanguage(userMessage);
+    final parsedDate = SafinaDateQueryParser.parse(userMessage);
 
     // 1b. Strict Diary-Only Guardrail: politely refuse code-writing / programming requests
     if (_isCodingRequest(userMessage)) {
@@ -90,10 +93,110 @@ class ChatbotService {
       return ChatbotResponse(text: refusal);
     }
 
-    // If AI is not configured, inform the user gently
+    // 1c. Deterministic local date resolution BEFORE semantic ranking & AI call.
+    // Works offline AND guarantees Urdu / Roman Urdu / English date lookups
+    // (such as November 8 / آٹھ نومبر) never miss matching local diary entries,
+    // while strictly enforcing SafinaMemoryMode before retrieval.
+    List<DiaryEntry> dateMatchedEntries = const <DiaryEntry>[];
+    bool retrievalFailed = false;
+    if (parsedDate != null) {
+      if (profile.memoryMode == SafinaMemoryMode.selectedDiaries) {
+        try {
+          final allEntries = await _diaryRepo.getAll();
+          dateMatchedEntries = allEntries
+              .where((e) =>
+                  profile.isEntryPermitted(e.categoryId) &&
+                  parsedDate.matchesLocalDate(e.entryDate))
+              .toList()
+            ..sort((a, b) => b.entryDate.compareTo(a.entryDate));
+        } catch (_) {
+          retrievalFailed = true;
+        }
+      }
+
+      // If offline / AI unconfigured OR strict retrieval error, respond directly
+      // and accurately in the exact requested language without guessing.
+      if (retrievalFailed) {
+        final errText = switch (detectedLanguage) {
+          SafinaLanguage.urdu =>
+            'معذرت، اس وقت آپ کی ڈائری کی فہرست پڑھنے میں تکنیکی رکاوٹ آئی ہے۔ براہِ کرم دوبارہ کوشش کریں۔',
+          SafinaLanguage.romanUrdu =>
+            'Maaf kijiye, is waqt aap ki diary read karne mein masla aaya. Barah-e-karam dobara koshish karein.',
+          SafinaLanguage.english =>
+            'I encountered an error while reading your local diary entries. Please try again.',
+        };
+        await _chatRepo.addMessage(
+          conversationId: conversationId,
+          role: 'assistant',
+          content: errText,
+        );
+        return ChatbotResponse(text: errText);
+      }
+
+      if (!_aiService.primaryProvider.isConfigured || mode == ChatMode.diarySearch) {
+        final refs = [
+          for (final e in dateMatchedEntries)
+            EntryReference(
+              entryId: e.id,
+              date: e.entryDate.toIso8601String().substring(0, 10),
+              title: e.title,
+            ),
+        ];
+        final groundedReply = SafinaDateQueryParser.formatLocalDateResponse(
+          parsed: parsedDate,
+          matches: dateMatchedEntries,
+          memoryDisabled: profile.memoryMode != SafinaMemoryMode.selectedDiaries,
+        );
+        await _chatRepo.addMessage(
+          conversationId: conversationId,
+          role: 'assistant',
+          content: groundedReply,
+          entryRefs: refs,
+        );
+        return ChatbotResponse(text: groundedReply, entryRefs: refs);
+      }
+    }
+
+    // If AI is not configured, still allow offline keyword Diary Search if permitted
     if (!_aiService.primaryProvider.isConfigured) {
-      final unconfiguredText =
-          'AI features are not configured yet. Please enter an API key in Settings → AI to converse with $companionName.';
+      if (mode == ChatMode.diarySearch &&
+          profile.memoryMode == SafinaMemoryMode.selectedDiaries) {
+        final localMatches = await _retrieveRelevantEntries(userMessage, profile);
+        final refs = [
+          for (final e in localMatches)
+            EntryReference(
+              entryId: e.id,
+              date: e.entryDate.toIso8601String().substring(0, 10),
+              title: e.title,
+            ),
+        ];
+        final replyText = localMatches.isEmpty
+            ? (detectedLanguage == SafinaLanguage.urdu
+                ? 'مجھے آپ کی ڈائری میں اس موضوع سے متعلق کوئی تحریر نہیں ملی۔'
+                : detectedLanguage == SafinaLanguage.romanUrdu
+                    ? 'Mujhe aap ki diary mein is baray mein koi entry nahi mili.'
+                    : 'I couldn\'t find any matching entries in your permitted diaries.')
+            : localMatches
+                .map((e) =>
+                    '- ${e.entryDate.toIso8601String().substring(0, 10)} | ${e.title ?? "Untitled"}\n"${SafinaDateQueryParser.safeExcerpt(e.content)}"')
+                .join('\n\n');
+        await _chatRepo.addMessage(
+          conversationId: conversationId,
+          role: 'assistant',
+          content: replyText,
+          entryRefs: refs,
+        );
+        return ChatbotResponse(text: replyText, entryRefs: refs);
+      }
+
+      final unconfiguredText = switch (detectedLanguage) {
+        SafinaLanguage.urdu =>
+          'آن لائن AI ابھی کنفیگر نہیں ہے، تاہم آپ ڈائری سرچ میں تاریخ کے ذریعے اپنی مقامی تحریریں تلاش کر سکتے ہیں یا ترتیبات میں API کلید شامل کر سکتے ہیں۔',
+        SafinaLanguage.romanUrdu =>
+          'AI abhi configure nahi hai. Aap Settings → AI mein API key add kar sakte hain ya Diary Search se apni local entries dhoond sakte hain.',
+        SafinaLanguage.english =>
+          'AI features are not configured yet. Please enter an API key in Settings → AI to converse with $companionName, or ask about a specific date to search offline.',
+      };
       await _chatRepo.addMessage(
         conversationId: conversationId,
         role: 'assistant',
@@ -160,26 +263,43 @@ Here is a summary of your diary metrics:
     String systemPrompt;
     double temperature;
 
+    final languageRule = switch (detectedLanguage) {
+      SafinaLanguage.urdu =>
+        'LANGUAGE RULE (MANDATORY): Reply strictly in natural, fluent Urdu script (اردو).',
+      SafinaLanguage.romanUrdu =>
+        'LANGUAGE RULE (MANDATORY): Reply strictly in natural Roman Urdu matching the user\'s script.',
+      SafinaLanguage.english =>
+        'LANGUAGE RULE (MANDATORY): Reply in clear English matching the user\'s language.',
+    };
+
     if (mode == ChatMode.diarySearch) {
-      // RAG lookup: semantic search + keyword search
-      final relevantEntries = await _retrieveRelevantEntries(userMessage);
+      // Memory Mode boundary enforced BEFORE retrieval
+      final relevantEntries =
+          profile.memoryMode == SafinaMemoryMode.selectedDiaries
+              ? (dateMatchedEntries.isNotEmpty
+                  ? dateMatchedEntries
+                  : await _retrieveRelevantEntries(userMessage, profile))
+              : const <DiaryEntry>[];
       for (final e in relevantEntries) {
         final dateStr = e.entryDate.toIso8601String().substring(0, 10);
         entryRefs.add(EntryReference(entryId: e.id, date: dateStr, title: e.title));
       }
 
       // Assemble context
-      final contextText = _buildRagContext(relevantEntries);
+      final contextText = profile.memoryMode != SafinaMemoryMode.selectedDiaries
+          ? '(Diary memory is currently disabled by user privacy setting: ${profile.memoryMode.label}.)'
+          : _buildRagContext(relevantEntries);
 
       systemPrompt = '''
 You are $companionName, Dear Diary's companion assistant in Diary Search Mode.
 Your job is to help the user recall and reflect on their personal diary entries.
+$languageRule
 
 STRICT ACCURACY RULES:
 1. Base your answer EXCLUSIVELY and STRICTLY on the diary excerpts provided in context.
-2. If the answer cannot be found in the context, clearly and warmly say: "I couldn't find any mention of that in your diary entries."
+2. If the answer cannot be found in the context, clearly and warmly say so in the user's requested language.
 3. NEVER fabricate events, dates, people, or emotions that are not in the entries.
-4. When citing an event, mention the date of the entry.
+4. When citing an event, mention the exact real date of the entry and preserve quotations accurately.
 5. Keep your tone empathetic, thoughtful, and private.
 6. NEVER use markdown symbols like hashtags (#, ##, ###), asterisks (*, **), underscores (_), em dashes (—), or horizontal rules (─). Use clean, natural punctuation.
 ''';
@@ -194,24 +314,44 @@ USER QUESTION:
       temperature = 0.3;
     } else {
       // ChatMode.chat: Talk / Conversational Mode with Safina
-      // Include recent entries context so Safina can discuss user's diary
+      // Enforce SafinaMemoryMode BEFORE any diary or persistent memory retrieval!
       String recentContext = '';
-      try {
-        final allEntries = await _diaryRepo.getAll();
-        final recent = allEntries.take(6).toList();
-        recentContext = _buildRagContext(recent);
-      } catch (_) {}
+      if (profile.memoryMode == SafinaMemoryMode.selectedDiaries) {
+        try {
+          if (dateMatchedEntries.isNotEmpty) {
+            for (final e in dateMatchedEntries) {
+              entryRefs.add(EntryReference(
+                entryId: e.id,
+                date: e.entryDate.toIso8601String().substring(0, 10),
+                title: e.title,
+              ));
+            }
+            recentContext = _buildRagContext(dateMatchedEntries);
+          } else {
+            final allEntries = await _diaryRepo.getAll();
+            final permitted = allEntries
+                .where((e) => profile.isEntryPermitted(e.categoryId))
+                .take(6)
+                .toList();
+            recentContext = _buildRagContext(permitted);
+          }
+        } catch (_) {}
+      }
 
-      final nicknameLine = profile.userNickname.trim().isNotEmpty
+      final nicknameLine = profile.memoryMode != SafinaMemoryMode.off &&
+              profile.userNickname.trim().isNotEmpty
           ? 'Address the user warmly as "${profile.userNickname.trim()}" when natural.\n'
           : '';
-      final memoriesBlock = profile.customMemories.isNotEmpty
+      final memoriesBlock = profile.memoryMode == SafinaMemoryMode.selectedDiaries &&
+              profile.customMemories.isNotEmpty
           ? 'CORE PERSONAL MEMORIES TO ALWAYS REMEMBER:\n${profile.customMemories.map((m) => '- $m').join('\n')}\n\n'
           : '';
 
       systemPrompt = '''
 You are $companionName, the intelligent and caring personal diary companion in Dear Diary.
 RELATIONSHIP TONE: ${profile.relationshipStyle.promptInstruction}
+MEMORY BOUNDARY: ${profile.memoryMode.label} (${profile.memoryMode.description})
+$languageRule
 $nicknameLine
 $memoriesBlock
 STRICT DOMAIN BOUNDARIES (CRITICAL):
@@ -238,7 +378,7 @@ DEAR DIARY COMPLETE FEATURES GUIDE (v5.0):
 - WhatsApp-Style Google Drive Backup, Media Policy & Storage Management: Full snapshot backup & restore to your hidden Google Drive AppData folder (preserving every entry, date/time, mood, category, photos/audio/video, Gratitude Jar, Letters, Time Capsules, Dreams, Footsteps, Reminders, and Customizations), snapshot history, Media Upload Policy (Wi-Fi Only / Wi-Fi & Mobile Data / Text-Only), Compression Quality, and Storage Management with local breakdown + Google Drive cloud quota bar.
 - Smart Rituals & Reminders: Built-in Daily Writing Reminder, On This Day Memories, and Gratitude Jar Check-In with time picker and weekday schedules, plus custom offline reminders.
 - Zero-Knowledge E2EE Vault, Dual Security & Google Calendar Sync: Client-side AES-256-GCM `.e2ee` backup with 12-word BIP-39 phrase, PIN/Pattern/Biometric App Lock, Bank Vault, and two-way Google Calendar sync.
-- Analytics, Time Capsules, Letters to God & Relaxing Sounds: Statistics Dashboard, Emotion Arc, Mood Intelligence, Life Correlator, Time Mirror, Sunday Summary, Diary Wrapped, and 25 animated-GIF ambient sound tracks with sleep timer.
+- Analytics, Time Capsules, Letters to God & Relaxing Sounds: Statistics Dashboard, Mood Intelligence, Sunday Summary, Daily Rituals (Routine, Reminders, Reflect), and ambient sound tracks with sleep timer.
 - Support & Developer Contact: Built by Aur Labs and Solutions (Founder: Awab Ur Rehman). For support or bug reports, contact awabbhammad8@gmail.com or visit https://aurlabs.online/
 
 FORMATTING RULES:
@@ -332,26 +472,51 @@ $webContext''';
     return _editTools.applyEdit(edit);
   }
 
-  Future<List<DiaryEntry>> _retrieveRelevantEntries(String query) async {
+  Future<List<DiaryEntry>> _retrieveRelevantEntries(
+    String query,
+    CompanionProfile profile,
+  ) async {
+    if (profile.memoryMode != SafinaMemoryMode.selectedDiaries) {
+      return const <DiaryEntry>[];
+    }
     final matchedMap = <String, DiaryEntry>{};
 
-    // Semantic search
+    // 1. Deterministic date lookup FIRST (before semantic ranking)
+    final parsedDate = SafinaDateQueryParser.parse(query);
+    if (parsedDate != null) {
+      try {
+        final allEntries = await _diaryRepo.getAll();
+        for (final entry in allEntries) {
+          if (profile.isEntryPermitted(entry.categoryId) &&
+              parsedDate.matchesLocalDate(entry.entryDate)) {
+            matchedMap[entry.id] = entry;
+          }
+        }
+      } catch (_) {}
+      if (matchedMap.isNotEmpty) {
+        final list = matchedMap.values.toList()
+          ..sort((a, b) => b.entryDate.compareTo(a.entryDate));
+        return list;
+      }
+    }
+
+    // 2. Semantic search (filtered by permitted diaries BEFORE inclusion)
     if (_embeddingService.isReady) {
       try {
-        final semResults = await _embeddingService.semanticSearch(query, limit: 5);
+        final semResults = await _embeddingService.semanticSearch(query, limit: 8);
         for (final res in semResults) {
           final entry = await _diaryRepo.getById(res.entryId);
-          if (entry != null) {
+          if (entry != null && profile.isEntryPermitted(entry.categoryId)) {
             matchedMap[entry.id] = entry;
           }
         }
       } catch (_) {}
     }
 
-    // Keyword search supplement
+    // 3. Keyword search supplement (filtered by permitted diaries BEFORE inclusion)
     try {
       final keywordResults = await _diaryRepo.search(DiarySearchQuery(term: query));
-      for (final entry in keywordResults.take(3)) {
+      for (final entry in keywordResults.where((e) => profile.isEntryPermitted(e.categoryId)).take(4)) {
         matchedMap[entry.id] = entry;
       }
     } catch (_) {}
@@ -370,7 +535,7 @@ $webContext''';
         id: entry.id,
         title: entry.title ?? 'Untitled',
         date: entry.entryDate.toIso8601String().substring(0, 10),
-        content: entry.content,
+        content: SafinaDateQueryParser.safeExcerpt(entry.content, maxChars: 1200),
         category: entry.categoryId,
         mood: entry.moodId,
       ));

@@ -47,6 +47,90 @@ class WritingTemplate {
     return parts;
   }
 
+  /// Returns a localized version of this template for [localeCode] (preserving
+  /// stable [id], [category], and [emoji]).
+  WritingTemplate localizedFor(String localeCode) {
+    if (!localeCode.toLowerCase().startsWith('ur')) return this;
+    final localized = _urduOverrides[id];
+    if (localized == null) return this;
+    return WritingTemplate(
+      id: id,
+      title: localized.title,
+      subtitle: localized.subtitle,
+      emoji: emoji,
+      category: category,
+      defaultEntryTitle: localized.title,
+      bodyPrompt: localized.bodyPrompt,
+      note: localized.note ?? note,
+    );
+  }
+
+  /// Compiles ONLY answered sections into clean journal prose, strictly
+  /// excluding untouched/skipped prompts and gentle template hints so they
+  /// never pollute saved entries, timeline snippets, or AI retrieval.
+  static String compileAnsweredSections(
+    List<({String prompt, String answer})> sections, {
+    String freeWriting = '',
+  }) {
+    final buf = StringBuffer();
+    for (final s in sections) {
+      final ans = s.answer.trim();
+      if (ans.isEmpty) continue;
+      if (buf.isNotEmpty) buf.write('\n\n');
+      final heading = s.prompt.trim();
+      if (heading.isNotEmpty) {
+        buf.writeln(heading);
+      }
+      buf.write(ans);
+    }
+    final free = freeWriting.trim();
+    if (free.isNotEmpty) {
+      if (buf.isNotEmpty) buf.write('\n\n');
+      buf.write(free);
+    }
+    return buf.toString().trim();
+  }
+
+  static const Map<String, ({String title, String subtitle, String bodyPrompt, String? note})>
+      _urduOverrides = {
+    'daily_check_in': (
+      title: 'روزانہ حال احوال',
+      subtitle: 'آج کے خیالات، احساسات اور جذبات محفوظ کریں۔',
+      bodyPrompt: 'آج آپ کیسا محسوس کر رہے ہیں؟\n\nآج آپ کے ذہن میں کیا چل رہا ہے؟',
+      note: 'بغیر کسی جھجک کے ایمانداری سے اپنے دل کی بات لکھیں۔',
+    ),
+    'morning_intentions': (
+      title: 'صبح کے ارادے',
+      subtitle: 'آج کے دن کی ترجیحات اور مزاج طے کریں۔',
+      bodyPrompt: 'آج میری تین اہم ترجیحات کیا ہیں؟\n\nآج میں سارا دن کیسا محسوس کرنا چاہتا ہوں؟',
+      note: 'پرسکون صبح پورے دن کو سمت دیتی ہے۔',
+    ),
+    'evening_wind_down': (
+      title: 'شام کا سکون',
+      subtitle: 'دن بھر کا جائزہ لیں اور ذہنی بوجھ ہلکا کریں۔',
+      bodyPrompt: 'آج کیا اچھا رہا؟\n\nآج کس بات نے آزمائش میں ڈالا؟\n\nسونے سے پہلے میں کس فکر کو چھوڑ رہا ہوں؟',
+      note: null,
+    ),
+    'weekly_review': (
+      title: 'ہفتہ وار جائزہ',
+      subtitle: 'گزشتہ ہفتے پر غور کریں اور اگلے ہفتے کی تیاری کریں۔',
+      bodyPrompt: 'اس ہفتے کیا اچھا رہا؟\n\nکون سی بات توقع کے مطابق نہ رہی؟\n\nآنے والے ہفتے میں میری توجہ کس چیز پر ہوگی؟',
+      note: null,
+    ),
+    'monthly_review': (
+      title: 'ماہانہ جائزہ',
+      subtitle: 'اس مہینے کی ترقی، سبق اور کامیابیاں محفوظ کریں۔',
+      bodyPrompt: 'اس مہینے مجھے کس بات پر فخر ہے؟\n\nمیں نے کیا سیکھا؟\n\nاگلے مہینے میں کیا بہتری لاؤں گا؟',
+      note: null,
+    ),
+    'daily_gratitude': (
+      title: 'روزانہ شکرگزاری',
+      subtitle: 'آج کی چھوٹی بڑی نعمتوں کو یاد کریں۔',
+      bodyPrompt: 'آج آپ کن باتوں پر شکر گزار ہیں؟',
+      note: 'چھوٹی خوشیوں کا شکر دل کو سکون دیتا ہے۔',
+    ),
+  };
+
   static WritingTemplate? byId(String id) {
     for (final t in defaults) {
       if (t.id == id) return t;

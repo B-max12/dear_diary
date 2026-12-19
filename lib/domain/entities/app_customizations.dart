@@ -169,6 +169,27 @@ enum AppUiStyle {
   final bool isReady;
 }
 
+enum LiquidGlassStyle {
+  clear('Clear', 'Crisp transparent glass with bright edge highlights'),
+  frost('Frosted', 'Soft luminous frosted glass'),
+  smoke('Smoke', 'Smoky translucent tint for strong text legibility'),
+  tinted('Tinted', 'Theme-accented translucent glass');
+
+  const LiquidGlassStyle(this.label, this.description);
+  final String label;
+  final String description;
+}
+
+enum LiteModeSetting {
+  off('Off', 'Full blur, glow, and ambient animations'),
+  auto('Automatic', 'Simplifies blur and motion during sustained frame drops'),
+  manual('On (Lite)', 'Always use crisp solid surfaces and reduced motion');
+
+  const LiteModeSetting(this.label, this.description);
+  final String label;
+  final String description;
+}
+
 class AppCustomizations {
   const AppCustomizations({
     this.colorSeedValue,
@@ -186,9 +207,16 @@ class AppCustomizations {
     this.homeShortcuts = HomeQuickShortcut.defaultIds,
     this.mediaSyncPolicy = MediaSyncPolicy.wifiOnly,
     this.compression = AssetCompressionPreset.high,
-    this.localeCode = 'en',
+    this.localeCode = 'system',
     this.uiStyle = AppUiStyle.classicDearDiary,
     this.onboardingCompleted = false,
+    this.liquidGlassFloatingBars = true,
+    this.glassStyle = LiquidGlassStyle.frost,
+    this.frostedTopEdgeOnScroll = true,
+    this.reduceDynamicBlur = false,
+    this.lighterLiquidGlass = false,
+    this.liteMode = LiteModeSetting.auto,
+    this.autoLiteEngaged = false,
   });
 
   final int? colorSeedValue;
@@ -209,6 +237,20 @@ class AppCustomizations {
   final String localeCode;
   final AppUiStyle uiStyle;
   final bool onboardingCompleted;
+  final bool liquidGlassFloatingBars;
+  final LiquidGlassStyle glassStyle;
+  final bool frostedTopEdgeOnScroll;
+  final bool reduceDynamicBlur;
+  final bool lighterLiquidGlass;
+  final LiteModeSetting liteMode;
+  final bool autoLiteEngaged;
+
+  bool get effectiveLiteMode =>
+      liteMode == LiteModeSetting.manual ||
+      (liteMode == LiteModeSetting.auto && autoLiteEngaged);
+
+  bool get shouldUseBlur =>
+      liquidGlassFloatingBars && !reduceDynamicBlur && !effectiveLiteMode;
 
   static const List<int> colorSeedPalette = [
     0xFF8B5E3C, // Warm Leather (Default)
@@ -267,6 +309,13 @@ class AppCustomizations {
     String? localeCode,
     AppUiStyle? uiStyle,
     bool? onboardingCompleted,
+    bool? liquidGlassFloatingBars,
+    LiquidGlassStyle? glassStyle,
+    bool? frostedTopEdgeOnScroll,
+    bool? reduceDynamicBlur,
+    bool? lighterLiquidGlass,
+    LiteModeSetting? liteMode,
+    bool? autoLiteEngaged,
   }) {
     return AppCustomizations(
       colorSeedValue:
@@ -288,6 +337,15 @@ class AppCustomizations {
       localeCode: localeCode ?? this.localeCode,
       uiStyle: uiStyle ?? this.uiStyle,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
+      liquidGlassFloatingBars:
+          liquidGlassFloatingBars ?? this.liquidGlassFloatingBars,
+      glassStyle: glassStyle ?? this.glassStyle,
+      frostedTopEdgeOnScroll:
+          frostedTopEdgeOnScroll ?? this.frostedTopEdgeOnScroll,
+      reduceDynamicBlur: reduceDynamicBlur ?? this.reduceDynamicBlur,
+      lighterLiquidGlass: lighterLiquidGlass ?? this.lighterLiquidGlass,
+      liteMode: liteMode ?? this.liteMode,
+      autoLiteEngaged: autoLiteEngaged ?? this.autoLiteEngaged,
     );
   }
 
@@ -310,6 +368,12 @@ class AppCustomizations {
         'localeCode': localeCode,
         'uiStyle': uiStyle.name,
         'onboardingCompleted': onboardingCompleted,
+        'liquidGlassFloatingBars': liquidGlassFloatingBars,
+        'glassStyle': glassStyle.name,
+        'frostedTopEdgeOnScroll': frostedTopEdgeOnScroll,
+        'reduceDynamicBlur': reduceDynamicBlur,
+        'lighterLiquidGlass': lighterLiquidGlass,
+        'liteMode': liteMode.name,
       };
 
   factory AppCustomizations.fromJson(Map<String, dynamic> json) {
@@ -320,6 +384,8 @@ class AppCustomizations {
     MediaSyncPolicy mediaPolicy = MediaSyncPolicy.wifiOnly;
     AssetCompressionPreset comp = AssetCompressionPreset.high;
     AppUiStyle uiStyle = AppUiStyle.classicDearDiary;
+    LiquidGlassStyle glassStyle = LiquidGlassStyle.frost;
+    LiteModeSetting liteMode = LiteModeSetting.auto;
 
     try {
       if (json['appIcon'] != null) {
@@ -358,6 +424,16 @@ class AppCustomizations {
         uiStyle = AppUiStyle.values.byName(json['uiStyle'] as String);
       }
     } catch (_) {}
+    try {
+      if (json['glassStyle'] != null) {
+        glassStyle = LiquidGlassStyle.values.byName(json['glassStyle'] as String);
+      }
+    } catch (_) {}
+    try {
+      if (json['liteMode'] != null) {
+        liteMode = LiteModeSetting.values.byName(json['liteMode'] as String);
+      }
+    } catch (_) {}
 
     final parsedDayColors = Map<int, int>.from(defaultDayColors);
     if (json['dayColors'] is Map) {
@@ -391,9 +467,17 @@ class AppCustomizations {
       homeShortcuts: shortcuts,
       mediaSyncPolicy: mediaPolicy,
       compression: comp,
-      localeCode: (json['localeCode'] as String?) ?? 'en',
+      localeCode: (json['localeCode'] as String?) ?? 'system',
       uiStyle: uiStyle,
       onboardingCompleted: (json['onboardingCompleted'] as bool?) ?? false,
+      liquidGlassFloatingBars:
+          (json['liquidGlassFloatingBars'] as bool?) ?? true,
+      glassStyle: glassStyle,
+      frostedTopEdgeOnScroll:
+          (json['frostedTopEdgeOnScroll'] as bool?) ?? true,
+      reduceDynamicBlur: (json['reduceDynamicBlur'] as bool?) ?? false,
+      lighterLiquidGlass: (json['lighterLiquidGlass'] as bool?) ?? false,
+      liteMode: liteMode,
     );
   }
 }

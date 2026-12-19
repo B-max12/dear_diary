@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_gif_icons.dart';
+import '../../../core/theme_engine/sanctuary_theme_provider.dart';
+import '../../../core/theme_engine/sanctuary_theme_tokens.dart';
 import '../../../core/utils/haptics.dart';
 import 'nav_items.dart';
 
@@ -72,6 +74,11 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final sanctuaryDef = ref.watch(activeSanctuaryThemeProvider);
+    final atmosphere = ref.watch(sanctuaryAtmosphereProvider);
+    final isNight = atmosphere.resolveIsNight(theme.brightness, DateTime.now());
+    final useSanctuary = sanctuaryDef.id.usesSanctuaryChrome;
+    final tokens = sanctuaryDef.tokensFor(isNight);
     final trimmed = _query.trim().toLowerCase();
 
     final searchMatches = trimmed.isEmpty
@@ -88,19 +95,24 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
         }
       },
       child: Scaffold(
+        key: ValueKey('more_screen_${sanctuaryDef.id.name}'),
+        backgroundColor: useSanctuary ? tokens.background : null,
         body: SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ── Top Header + Search ─────────────────────────────
+              // ── Compact Top Header + Search (zero excess gap) ──
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
                 child: Row(
                   children: [
                     if (_selectedSection != null) ...[
                       IconButton(
                         visualDensity: VisualDensity.compact,
-                        icon: const Icon(Icons.arrow_back_rounded),
+                        icon: Icon(
+                          Icons.arrow_back_rounded,
+                          color: useSanctuary ? tokens.textPrimary : null,
+                        ),
                         onPressed: () {
                           AppHaptics.selection();
                           setState(() => _selectedSection = null);
@@ -115,14 +127,22 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                           Text(
                             _selectedSection?.title ?? 'More',
                             style: theme.textTheme.headlineSmall?.copyWith(
+                              fontFamily: useSanctuary
+                                  ? (sanctuaryDef.headingFontFamily ?? 'serif')
+                                  : null,
                               fontWeight: FontWeight.w800,
+                              color: useSanctuary ? tokens.textPrimary : null,
                             ),
                           ),
                           if (_selectedSection == null)
                             Text(
-                              'Explore your journal library & settings',
+                              useSanctuary
+                                  ? sanctuaryDef.moreSubtitle
+                                  : 'Explore your journal library & settings',
                               style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
+                                color: useSanctuary
+                                    ? tokens.textSecondary
+                                    : theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
                         ],
@@ -132,6 +152,8 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
                           visualDensity: VisualDensity.compact,
+                          foregroundColor:
+                              useSanctuary ? tokens.primaryAccent : null,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(20),
                           ),
@@ -148,7 +170,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
               ),
 
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
                 child: TextField(
                   controller: _searchCtrl,
                   onChanged: (v) => setState(() => _query = v),
@@ -166,29 +188,34 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                         : null,
                     isDense: true,
                     filled: true,
-                    fillColor: isDark
-                        ? Colors.white.withValues(alpha: 0.06)
-                        : Colors.black.withValues(alpha: 0.04),
+                    fillColor: useSanctuary
+                        ? tokens.surface
+                        : (isDark
+                            ? Colors.white.withValues(alpha: 0.06)
+                            : Colors.black.withValues(alpha: 0.04)),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide.none,
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: useSanctuary
+                          ? BorderSide(color: tokens.border.withValues(alpha: 0.7))
+                          : BorderSide.none,
                     ),
                   ),
                 ),
               ),
 
-              // ── Body: Search Results / Category Drill-In / 5 Stacked Cards ──
+              // ── Body: Immediately Below Search (Gap Removed per Section 03) ──
               Expanded(
                 child: trimmed.isNotEmpty
-                    ? _buildItemList(context, searchMatches, theme, isDark)
+                    ? _buildItemList(context, searchMatches, theme, isDark, useSanctuary ? tokens : null)
                     : _selectedSection != null
                         ? _buildItemList(
                             context,
                             _itemsForSection(_selectedSection!),
                             theme,
                             isDark,
+                            useSanctuary ? tokens : null,
                           )
-                        : _buildMainFiveCards(context, theme, isDark),
+                        : _buildMainFiveCards(context, theme, isDark, useSanctuary ? tokens : null),
               ),
             ],
           ),
@@ -197,58 +224,62 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
     );
   }
 
-  /// Main "More" layout: spacious top breathing room + the 5 full-width rounded
-  /// cards stacked cleanly near thumb reach (matching `More (New Screen ).png`).
+  /// Compact top-aligned cards immediately below More search (gap removed per
+  /// Section 03; last row kept safely clear of floating bottom dock).
   Widget _buildMainFiveCards(
     BuildContext context,
     ThemeData theme,
     bool isDark,
+    SanctuaryColorTokens? tokens,
   ) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: (constraints.maxHeight - 36).clamp(0, double.infinity),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final section in navSections) ...[
-                  _MoreCategoryCard(
-                    title: section.title,
-                    subtitle: '${_itemsForSection(section).length} features',
-                    gifAsset: _gifForSection(section.title),
-                    fallbackIcon: _fallbackForSection(section.title),
-                    accentColor: _accentForSection(section.title, theme),
-                    isDark: isDark,
-                    onTap: () {
-                      AppHaptics.selection();
-                      setState(() => _selectedSection = section);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                // 5th Top-Level Card: Settings
-                _MoreCategoryCard(
-                  title: 'Settings',
-                  subtitle: 'Profile, appearance, backup, security & more',
-                  gifAsset: AppGifIcons.settings,
-                  fallbackIcon: Icons.settings_outlined,
-                  accentColor: theme.colorScheme.primary,
-                  isDark: isDark,
-                  onTap: () {
-                    AppHaptics.selection();
-                    context.push(RouteNames.settings);
-                  },
-                ),
-              ],
-            ),
+    return ListView(
+      key: const PageStorageKey<String>('more_categories_scroll'),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+      children: [
+        for (final section in navSections) ...[
+          _MoreCategoryCard(
+            title: section.title,
+            subtitle: '${_itemsForSection(section).length} features',
+            gifAsset: _gifForSection(section.title),
+            fallbackIcon: _fallbackForSection(section.title),
+            accentColor: _accentForSection(section.title, theme),
+            isDark: isDark,
+            onTap: () {
+              AppHaptics.selection();
+              setState(() => _selectedSection = section);
+            },
           ),
-        );
-      },
+          const SizedBox(height: 10),
+        ],
+        // 5th Top-Level Card: Settings
+        _MoreCategoryCard(
+          title: 'Settings',
+          subtitle: 'Profile, appearance, backup, security & more',
+          gifAsset: AppGifIcons.settings,
+          fallbackIcon: Icons.settings_outlined,
+          accentColor: tokens?.primaryAccent ?? theme.colorScheme.primary,
+          isDark: isDark,
+          onTap: () {
+            AppHaptics.selection();
+            context.push(RouteNames.settings);
+          },
+        ),
+        const SizedBox(height: 10),
+        // 6th Top-Level Card: Community (Section 09)
+        _MoreCategoryCard(
+          key: const Key('more_community_card'),
+          title: 'Community',
+          subtitle: 'Feedback, share Dear Diary, rate us, privacy & licenses',
+          gifAsset: AppGifIcons.aboutDeveloper,
+          fallbackIcon: Icons.volunteer_activism_outlined,
+          accentColor: const Color(0xFF2563EB),
+          isDark: isDark,
+          onTap: () {
+            AppHaptics.selection();
+            context.push(RouteNames.community);
+          },
+        ),
+      ],
     );
   }
 
@@ -257,34 +288,39 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
     List<NavItem> items,
     ThemeData theme,
     bool isDark,
+    SanctuaryColorTokens? tokens,
   ) {
     if (items.isEmpty) {
       return Center(
         child: Text(
           'No matching pages found.',
           style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+            color: tokens?.textSecondary ?? theme.colorScheme.onSurfaceVariant,
           ),
         ),
       );
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
+      key: PageStorageKey<String>('more_items_${_selectedSection?.title ?? "search"}'),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
       itemCount: items.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final item = items[index];
         return Material(
-          color: isDark
-              ? theme.colorScheme.surfaceContainerHigh
-              : theme.colorScheme.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(18),
+          color: tokens?.surface ??
+              (isDark
+                  ? theme.colorScheme.surfaceContainerHigh
+                  : theme.colorScheme.surfaceContainerLowest),
+          borderRadius: BorderRadius.circular(16),
           child: InkWell(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(16),
             onTap: () {
               AppHaptics.selection();
-              context.go(item.route);
+              // Push (never replace!) so Statistics → Back and every sub-screen
+              // returns cleanly to its actual origin with scroll intact.
+              context.push(item.route);
             },
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -344,6 +380,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
 
 class _MoreCategoryCard extends StatelessWidget {
   const _MoreCategoryCard({
+    super.key,
     required this.title,
     required this.subtitle,
     required this.gifAsset,

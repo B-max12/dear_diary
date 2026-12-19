@@ -11,6 +11,7 @@ import '../../../core/theme/app_gif_icons.dart';
 import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../core/theme_engine/sanctuary_theme_tokens.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../domain/entities/app_customizations.dart';
 import '../../providers/companion_providers.dart';
 import '../../providers/customization_providers.dart';
 import 'nav_items.dart';
@@ -157,80 +158,111 @@ class _CompactAnimatedBottomBar extends ConsumerWidget {
     final isDark = theme.brightness == Brightness.dark;
     final sanctuaryDef = ref.watch(activeSanctuaryThemeProvider);
     final atmosphere = ref.watch(sanctuaryAtmosphereProvider);
+    final custom = ref.watch(appCustomizationsProvider);
     final isNight = atmosphere.resolveIsNight(theme.brightness, DateTime.now());
     final useSanctuary = sanctuaryDef.id.usesSanctuaryChrome;
     final tokens = sanctuaryDef.tokensFor(isNight);
 
-    final dockStart = useSanctuary
-        ? tokens.dockStart.withValues(alpha: tokens.isGlass ? 0.86 : 0.95)
-        : (isDark
-            ? const Color(0xFF28231E).withValues(alpha: 0.90)
-            : const Color(0xFFFFFCF7).withValues(alpha: 0.92));
-    final dockEnd = useSanctuary
-        ? tokens.dockEnd.withValues(alpha: tokens.isGlass ? 0.88 : 0.96)
-        : (isDark
-            ? const Color(0xFF191613).withValues(alpha: 0.95)
-            : const Color(0xFFF3EAD9).withValues(alpha: 0.95));
+    final useBlur = custom.shouldUseBlur;
+    final lighter = custom.lighterLiquidGlass;
+
+    Color applyGlassStyle(Color base, {required bool isEnd}) {
+      if (!custom.liquidGlassFloatingBars || custom.reduceDynamicBlur || custom.effectiveLiteMode) {
+        return base.withValues(alpha: 1.0);
+      }
+      return switch (custom.glassStyle) {
+        LiquidGlassStyle.clear =>
+          base.withValues(alpha: lighter ? 0.62 : 0.74),
+        LiquidGlassStyle.frost =>
+          base.withValues(alpha: lighter ? 0.72 : (isEnd ? 0.88 : 0.82)),
+        LiquidGlassStyle.smoke => Color.lerp(
+            base,
+            isDark ? const Color(0xFF0E1014) : const Color(0xFF343942),
+            lighter ? 0.18 : 0.34,
+          )!
+              .withValues(alpha: lighter ? 0.78 : 0.88),
+        LiquidGlassStyle.tinted => Color.lerp(
+            base,
+            tokens.primaryAccent,
+            lighter ? 0.08 : 0.16,
+          )!
+              .withValues(alpha: lighter ? 0.76 : 0.86),
+      };
+    }
+
+    final rawStart = useSanctuary
+        ? tokens.dockStart
+        : (isDark ? const Color(0xFF28231E) : const Color(0xFFFFFCF7));
+    final rawEnd = useSanctuary
+        ? tokens.dockEnd
+        : (isDark ? const Color(0xFF191613) : const Color(0xFFF3EAD9));
+
+    final dockStart = applyGlassStyle(rawStart, isEnd: false);
+    final dockEnd = applyGlassStyle(rawEnd, isEnd: true);
+
+    final dockBody = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [dockStart, dockEnd],
+        ),
+        border: Border.all(
+          color: useSanctuary
+              ? tokens.border.withValues(alpha: 0.72)
+              : (isDark
+                  ? Colors.white.withValues(alpha: 0.14)
+                  : Colors.white.withValues(alpha: 0.80)),
+          width: 1.1,
+        ),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < items.length; i++)
+            Expanded(
+              child: _CompactBottomNavItem(
+                label: items[i].label,
+                gifAsset: _gifForBottomRoute(items[i].route),
+                fallbackIcon: _fallbackForBottomRoute(items[i].route),
+                isSelected: i == selectedIndex,
+                sanctuaryTokens: useSanctuary ? tokens : null,
+                onTap: () => onTap(i),
+              ),
+            ),
+        ],
+      ),
+    );
 
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+        padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.14),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-              BoxShadow(
-                color: Colors.white.withValues(alpha: isDark ? 0.08 : 0.85),
-                blurRadius: 1,
-                offset: const Offset(0, -1),
-              ),
-            ],
+            boxShadow: custom.effectiveLiteMode
+                ? null
+                : [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.12),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(24),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(24),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [dockStart, dockEnd],
-                  ),
-                  border: Border.all(
-                    color: useSanctuary
-                        ? tokens.border.withValues(alpha: 0.72)
-                        : (isDark
-                            ? Colors.white.withValues(alpha: 0.14)
-                            : Colors.white.withValues(alpha: 0.80)),
-                    width: 1.1,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    for (var i = 0; i < items.length; i++)
-                      Expanded(
-                        child: _CompactBottomNavItem(
-                          label: items[i].label,
-                          gifAsset: _gifForBottomRoute(items[i].route),
-                          fallbackIcon: _fallbackForBottomRoute(items[i].route),
-                          isSelected: i == selectedIndex,
-                          sanctuaryTokens: useSanctuary ? tokens : null,
-                          onTap: () => onTap(i),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
+            child: useBlur
+                ? BackdropFilter(
+                    filter: ImageFilter.blur(
+                      sigmaX: lighter ? 10 : 16,
+                      sigmaY: lighter ? 10 : 16,
+                    ),
+                    child: dockBody,
+                  )
+                : dockBody,
           ),
         ),
       ),

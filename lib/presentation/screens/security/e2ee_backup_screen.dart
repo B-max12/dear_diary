@@ -5,7 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/routing/navigation_extensions.dart';
+import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme_engine/sanctuary_theme_provider.dart';
+import '../../../core/utils/date_format.dart';
 import '../../providers/e2ee_providers.dart';
 
 class E2EEBackupScreen extends ConsumerStatefulWidget {
@@ -22,6 +26,7 @@ class _E2EEBackupScreenState extends ConsumerState<E2EEBackupScreen> {
   final _restoreVaultController = TextEditingController();
   final _restoreMnemonicController = TextEditingController();
   String? _restoreResult;
+  LocalVaultPreview? _preview;
 
   @override
   void dispose() {
@@ -72,15 +77,21 @@ class _E2EEBackupScreenState extends ConsumerState<E2EEBackupScreen> {
     }
 
     try {
-      final count = await ref
+      final preview = await ref
           .read(e2eeBackupManagerProvider)
-          .verifyAndInspectBackup(rawVault, mnemonic);
+          .inspectBackupPreview(rawVault, mnemonic);
       setState(() {
-        _restoreResult = '✅ Verified! Vault contains $count authentic entries.';
+        _preview = preview;
+        _restoreResult =
+            '✅ Integrity Verified (v${preview.version}, ${DiaryDateFormat.shortDate(preview.createdAt)}) · '
+            '${preview.entryCount} entries (${preview.newEntryCount} new, ${preview.conflictCount} matching existing), '
+            '${preview.mediaCount} media refs, ${preview.gratitudeCount} jar notes.';
       });
     } catch (e) {
       setState(() {
-        _restoreResult = '❌ Verification failed: Invalid phrase or corrupted vault.';
+        _preview = null;
+        _restoreResult =
+            '❌ Verification failed: Invalid phrase or corrupted vault.';
       });
     }
   }
@@ -99,16 +110,61 @@ class _E2EEBackupScreenState extends ConsumerState<E2EEBackupScreen> {
     }
 
     try {
-      final result = await ref
+      final preview = _preview ??
+          await ref
+              .read(e2eeBackupManagerProvider)
+              .inspectBackupPreview(rawVault, mnemonic);
+      if (!mounted) return;
+      setState(() => _preview = preview);
+
+      bool replaceConflicts = false;
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Confirm Local Backup Restore'),
+          content: Text(
+            'Verified vault from ${DiaryDateFormat.shortDate(preview.createdAt)}:\n'
+            '• ${preview.entryCount} entries (${preview.newEntryCount} new, ${preview.conflictCount} conflicts)\n'
+            '• ${preview.mediaCount} media references · ${preview.gratitudeCount} gratitude notes\n\n'
+            'A recoverable rollback copy of your current diary will be saved before restoring. Originals are preserved by default.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop('cancel'),
+              child: const Text('Cancel'),
+            ),
+            if (preview.conflictCount > 0)
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop('replace'),
+                child: const Text('Replace Conflicts'),
+              ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop('preserve'),
+              child: const Text('Preserve Originals & Import'),
+            ),
+          ],
+        ),
+      );
+      if (choice == null || choice == 'cancel' || !mounted) return;
+      replaceConflicts = choice == 'replace';
+
+      final outcome = await ref
           .read(e2eeBackupManagerProvider)
-          .restoreBackupToDiary(rawVault, mnemonic);
+          .restoreBackupToDiaryWithRollback(
+            rawVault,
+            mnemonic,
+            replaceConflicts: replaceConflicts,
+          );
       setState(() {
-        _restoreResult = '✅ Restored! ${result.summary}';
+        _restoreResult =
+            '✅ Restored! ${outcome.importResult.summary}'
+            '${outcome.replacedCount > 0 ? ' Replaced ${outcome.replacedCount} entries.' : ''}'
+            '${outcome.rollbackBackupPath != null ? ' Rollback snapshot saved.' : ''}';
       });
     } catch (e) {
       setState(() {
         _restoreResult =
-            '❌ Restore failed: Invalid recovery phrase or corrupted vault.';
+            '❌ Restore failed: Invalid recovery phrase or corrupted vault. Existing entries remain intact.';
       });
     }
   }
@@ -129,13 +185,25 @@ class _E2EEBackupScreenState extends ConsumerState<E2EEBackupScreen> {
     final words = mnemonic.split(' ');
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primary = Theme.of(context).colorScheme.primary;
+    final sanctuaryDef = ref.watch(activeSanctuaryThemeProvider);
+    final atmosphere = ref.watch(sanctuaryAtmosphereProvider);
+    final isNight = atmosphere.resolveIsNight(
+      Theme.of(context).brightness,
+      DateTime.now(),
+    );
+    final useSanctuary = sanctuaryDef.id.usesSanctuaryChrome;
+    final tokens = sanctuaryDef.tokensFor(isNight);
 
     return Scaffold(
+      backgroundColor: useSanctuary ? tokens.background : null,
       appBar: AppBar(
+        backgroundColor: useSanctuary ? tokens.surface : null,
+        foregroundColor: useSanctuary ? tokens.textPrimary : null,
+        leading: const AppBackButton(fallbackRoute: RouteNames.dataBackup),
         title: const Text('End-to-End Encryption'),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
         children: [
           // Security Banner
           Container(

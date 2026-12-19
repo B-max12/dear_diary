@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_quill/flutter_quill.dart';
@@ -6,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/localization/app_localizations.dart';
 import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'domain/entities/app_customizations.dart';
 import 'presentation/providers/customization_providers.dart';
 import 'presentation/providers/security_providers.dart';
 import 'presentation/widgets/lock_embed.dart';
@@ -24,17 +27,42 @@ class DearDiaryApp extends ConsumerStatefulWidget {
 
 class _DearDiaryAppState extends ConsumerState<DearDiaryApp>
     with WidgetsBindingObserver {
+  int _consecutiveSlowFrames = 0;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addTimingsCallback(_onFrameTimings);
     _checkInitialLock();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeTimingsCallback(_onFrameTimings);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  /// Automatically simplifies blur, glow, and ambient motion during sustained
+  /// frame drops when Lite Mode is set to Automatic (respects manual Off/On).
+  void _onFrameTimings(List<FrameTiming> timings) {
+    if (!mounted) return;
+    final custom = ref.read(appCustomizationsProvider);
+    if (custom.liteMode != LiteModeSetting.auto || custom.autoLiteEngaged) {
+      return;
+    }
+    for (final t in timings) {
+      if (t.totalSpan.inMilliseconds > 34) {
+        _consecutiveSlowFrames++;
+        if (_consecutiveSlowFrames >= 8) {
+          ref.read(appCustomizationsProvider.notifier).reportAutoLiteEngaged(true);
+          return;
+        }
+      } else {
+        _consecutiveSlowFrames = 0;
+      }
+    }
   }
 
   Future<void> _checkInitialLock() async {
@@ -130,8 +158,12 @@ class _DearDiaryAppState extends ConsumerState<DearDiaryApp>
         GlobalCupertinoLocalizations.delegate,
         FlutterQuillLocalizations.delegate,
       ],
-      locale: Locale(AppLocalizations.optionFor(custom.localeCode).code),
-      supportedLocales: AppLocalizations.supportedLanguages.map((l) => Locale(l.code)),
+      locale: custom.localeCode == 'system'
+          ? null
+          : Locale(AppLocalizations.resolveEffectiveCode(custom.localeCode)),
+      supportedLocales: AppLocalizations.supportedLanguages
+          .where((l) => l.code != 'system')
+          .map((l) => Locale(l.code)),
     );
   }
 }

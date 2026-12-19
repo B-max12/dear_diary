@@ -3,14 +3,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/routing/route_names.dart';
+import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../core/utils/date_format.dart';
+import '../../../domain/entities/category.dart';
 import '../../../domain/entities/chat_message.dart';
+import '../../../domain/entities/companion_profile.dart';
 import '../../../services/ai/chat/chatbot_service.dart';
+import '../../../services/ai/chat/safina_date_query_parser.dart';
 import '../../../services/security/app_lock_service.dart';
 import '../../providers/ai_providers.dart';
 import '../../providers/chat_providers.dart';
 import '../../providers/companion_providers.dart';
 import '../../providers/diary_providers.dart';
+import '../../providers/diary_screen_providers.dart';
 import '../../widgets/delete_confirm_card.dart';
 import '../../widgets/proposed_edit_card.dart';
 import 'widgets/chat_history_sidebar.dart';
@@ -95,7 +100,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
     try {
       final primary = await ref.read(primaryAIProviderProvider.future);
-      if (!primary.isConfigured) {
+      final isLocalDateOrSearch =
+          _currentMode == ChatMode.diarySearch ||
+              SafinaDateQueryParser.parse(text) != null;
+      if (!primary.isConfigured && !isLocalDateOrSearch) {
         _showApiSetupGuideSheet();
         return;
       }
@@ -139,6 +147,109 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         _scrollToBottom();
       }
     }
+  }
+
+  Future<void> _openMemoryModeSheet(CompanionProfile current) async {
+    final categories =
+        ref.read(displayCategoriesProvider).value ?? const <Category>[];
+    var selectedMode = current.memoryMode;
+    final selectedCats = Set<String>.from(current.allowedCategoryIds);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Safina Memory Mode',
+                  style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Choose what context Safina is allowed to access before searching your diary.',
+                  style: Theme.of(ctx).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                for (final mode in SafinaMemoryMode.values)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      selectedMode == mode
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                      color: selectedMode == mode
+                          ? Theme.of(ctx).colorScheme.primary
+                          : null,
+                    ),
+                    title: Text(
+                      mode.label,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(mode.description),
+                    onTap: () => setSheetState(() => selectedMode = mode),
+                  ),
+                if (selectedMode == SafinaMemoryMode.selectedDiaries &&
+                    categories.isNotEmpty) ...[
+                  const Divider(height: 20),
+                  Text(
+                    'Approved Diaries (leave all unchecked to allow all)',
+                    style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final cat in categories)
+                        FilterChip(
+                          label: Text(cat.name),
+                          selected: selectedCats.contains(cat.id),
+                          onSelected: (checked) {
+                            setSheetState(() {
+                              if (checked) {
+                                selectedCats.add(cat.id);
+                              } else {
+                                selectedCats.remove(cat.id);
+                              }
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () async {
+                      final updated = current.copyWith(
+                        memoryMode: selectedMode,
+                        allowedCategoryIds: selectedCats.toList(),
+                      );
+                      await updated.saveToPrefs();
+                      ref.invalidate(companionProfileProvider);
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                    },
+                    child: const Text('Save Memory Preference'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   void _showApiSetupGuideSheet() {
@@ -366,15 +477,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         lockedIds.contains(activeId) &&
         !unlockedIds.contains(activeId);
 
-    final companionName =
-        ref.watch(companionProfileProvider).value?.effectiveName ?? 'Safina';
+    final companionProfile =
+        ref.watch(companionProfileProvider).value ?? const CompanionProfile();
+    final companionName = companionProfile.effectiveName;
+    final sanctuaryDef = ref.watch(activeSanctuaryThemeProvider);
+    final atmosphere = ref.watch(sanctuaryAtmosphereProvider);
+    final isNight = atmosphere.resolveIsNight(
+      Theme.of(context).brightness,
+      DateTime.now(),
+    );
+    final useSanctuary = sanctuaryDef.id.usesSanctuaryChrome;
+    final sanctuaryTokens = sanctuaryDef.tokensFor(isNight);
 
     return aiServiceAsync.when(
       loading: () => Scaffold(
+        backgroundColor: useSanctuary ? sanctuaryTokens.background : null,
         appBar: AppBar(title: Text(companionName)),
         body: const Center(child: CircularProgressIndicator()),
       ),
       error: (_, __) => Scaffold(
+        backgroundColor: useSanctuary ? sanctuaryTokens.background : null,
         appBar: AppBar(title: Text(companionName)),
         body: Center(
           child: Text('Could not initialize $companionName. Please check settings.'),
@@ -390,6 +512,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
             return Scaffold(
               key: _scaffoldKey,
+              backgroundColor: useSanctuary ? sanctuaryTokens.background : null,
               drawer: isWide
                   ? null
                   : Drawer(
@@ -404,9 +527,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       ),
                     ),
               appBar: AppBar(
+                backgroundColor: useSanctuary ? sanctuaryTokens.surface : null,
+                foregroundColor: useSanctuary ? sanctuaryTokens.textPrimary : null,
                 title: Text(
-                  ref.watch(companionProfileProvider).value?.effectiveName ??
-                      'Safina',
+                  companionName,
+                  style: useSanctuary
+                      ? TextStyle(
+                          fontFamily: sanctuaryDef.headingFontFamily ?? 'serif',
+                          fontWeight: FontWeight.w700,
+                        )
+                      : null,
                 ),
                 leading: IconButton(
                   tooltip: isWide
@@ -430,6 +560,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   },
                 ),
                 actions: [
+                  IconButton(
+                    key: const Key('safina_memory_mode_button'),
+                    tooltip: 'Memory Mode: ${companionProfile.memoryMode.label}',
+                    icon: Icon(
+                      switch (companionProfile.memoryMode) {
+                        SafinaMemoryMode.off => Icons.memory_outlined,
+                        SafinaMemoryMode.thisChatOnly => Icons.chat_bubble_outline_rounded,
+                        SafinaMemoryMode.selectedDiaries => Icons.auto_stories_outlined,
+                      },
+                    ),
+                    onPressed: () => _openMemoryModeSheet(companionProfile),
+                  ),
                   IconButton(
                     tooltip: 'View Full Analysis',
                     icon: const Icon(Icons.insights_outlined),

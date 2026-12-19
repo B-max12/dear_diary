@@ -107,6 +107,30 @@ class AppCustomizationsNotifier extends Notifier<AppCustomizations> {
   Future<void> setUiStyle(AppUiStyle style) =>
       _save(state.copyWith(uiStyle: style));
 
+  Future<void> setLiquidGlassFloatingBars(bool enabled) =>
+      _save(state.copyWith(liquidGlassFloatingBars: enabled));
+
+  Future<void> setGlassStyle(LiquidGlassStyle style) =>
+      _save(state.copyWith(glassStyle: style));
+
+  Future<void> setFrostedTopEdgeOnScroll(bool enabled) =>
+      _save(state.copyWith(frostedTopEdgeOnScroll: enabled));
+
+  Future<void> setReduceDynamicBlur(bool enabled) =>
+      _save(state.copyWith(reduceDynamicBlur: enabled));
+
+  Future<void> setLighterLiquidGlass(bool enabled) =>
+      _save(state.copyWith(lighterLiquidGlass: enabled));
+
+  Future<void> setLiteMode(LiteModeSetting mode) =>
+      _save(state.copyWith(liteMode: mode));
+
+  void reportAutoLiteEngaged(bool engaged) {
+    if (state.autoLiteEngaged != engaged) {
+      state = state.copyWith(autoLiteEngaged: engaged);
+    }
+  }
+
   Future<void> setOnboardingCompleted(bool completed) =>
       _save(state.copyWith(onboardingCompleted: completed));
 

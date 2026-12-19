@@ -2,16 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme_engine/sanctuary_theme_id.dart';
+import '../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../core/utils/app_uuid.dart';
 import '../../core/utils/date_iso.dart';
 import '../../domain/entities/voice_entry_extra.dart';
 import '../../domain/entities/writing_template.dart';
 import '../../presentation/providers/security_providers.dart';
 import '../../presentation/screens/analysis/analysis_screen.dart';
-import '../../presentation/screens/analysis/diary_wrapped_screen.dart';
 import '../../presentation/screens/analysis/insights_hub_screen.dart';
-import '../../presentation/screens/analysis/life_correlator_screen.dart';
 import '../../presentation/screens/analysis/mood_intelligence_screen.dart';
+import '../../presentation/screens/diary/sanctuary_entry_editor_screen.dart';
+import '../../presentation/screens/diary/sanctuary_entry_reader_screen.dart';
 import '../../presentation/screens/map/footsteps_map_screen.dart';
 import '../../presentation/screens/map/world_map_screen.dart';
 // Google feature screens kept for future use
@@ -22,6 +24,7 @@ import '../../presentation/screens/audio/voice_journal_screen.dart';
 import '../../presentation/screens/calendar/calendar_screen.dart';
 import '../../presentation/screens/categories/category_manager_screen.dart';
 import '../../presentation/screens/chat/chat_screen.dart';
+import '../../presentation/screens/community/community_screen.dart';
 import '../../presentation/screens/analysis/sunday_summary_screen.dart';
 import '../../presentation/screens/conflict_resolution_screen.dart';
 import '../../presentation/screens/contacts/contacts_screen.dart';
@@ -69,8 +72,6 @@ import '../../presentation/screens/today/today_screen.dart';
 import '../../presentation/screens/trash/trash_screen.dart';
 import '../../presentation/screens/vault/bank_vault_screen.dart';
 import '../../presentation/screens/videos/video_library_screen.dart';
-import '../../presentation/screens/analysis/emotion_arc_screen.dart';
-import '../../presentation/screens/analysis/time_mirror_screen.dart';
 import '../../presentation/screens/search/archival_timeline_screen.dart';
 import '../../presentation/screens/workshop/wax_seal_carver_screen.dart';
 import '../../presentation/widgets/placeholder_screen.dart';
@@ -173,7 +174,7 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((ref) {
 
               return _fadePage(
                 state: state,
-                child: EntryEditorScreen(
+                child: _ThemedNewEntryHost(
                   initialDate:
                       dateParam != null ? DateIso.parse(dateParam) : null,
                   initialCategoryId: categoryId,
@@ -191,9 +192,10 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((ref) {
             path: RouteNames.diaryEntry,
             pageBuilder: (context, state) => _fadePage(
               state: state,
-              child: EntryEditorScreen(
-                entryId: state.pathParameters['id'],
+              child: _ThemedEntryDetailHost(
+                entryId: state.pathParameters['id']!,
                 focusMediaId: state.uri.queryParameters['focusMedia'],
+                editMode: state.uri.queryParameters['mode'] == 'edit',
               ),
             ),
           ),
@@ -360,19 +362,15 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((ref) {
               child: const FootstepsMapScreen(isPicker: true),
             ),
           ),
+          // Removed legacy insight routes — safely redirect to InsightsHub while
+          // preserving all shared diary data and deep links.
           GoRoute(
             path: RouteNames.wrapped,
-            pageBuilder: (context, state) => _fadePage(
-              state: state,
-              child: const DiaryWrappedScreen(),
-            ),
+            redirect: (_, __) => RouteNames.insightsHub,
           ),
           GoRoute(
             path: RouteNames.lifeCorrelator,
-            pageBuilder: (context, state) => _fadePage(
-              state: state,
-              child: const LifeCorrelatorScreen(),
-            ),
+            redirect: (_, __) => RouteNames.insightsHub,
           ),
           GoRoute(
             path: RouteNames.waxSealWorkshop,
@@ -383,17 +381,11 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: RouteNames.emotionArc,
-            pageBuilder: (context, state) => _fadePage(
-              state: state,
-              child: const EmotionArcScreen(),
-            ),
+            redirect: (_, __) => RouteNames.insightsHub,
           ),
           GoRoute(
             path: RouteNames.timeMirror,
-            pageBuilder: (context, state) => _fadePage(
-              state: state,
-              child: const TimeMirrorScreen(),
-            ),
+            redirect: (_, __) => RouteNames.insightsHub,
           ),
           GoRoute(
             path: RouteNames.archivalTimeline,
@@ -442,6 +434,13 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) => _fadePage(
               state: state,
               child: const MoreScreen(),
+            ),
+          ),
+          GoRoute(
+            path: RouteNames.community,
+            pageBuilder: (context, state) => _fadePage(
+              state: state,
+              child: const CommunityScreen(),
             ),
           ),
           GoRoute(
@@ -521,14 +520,90 @@ Widget _screenFor(String route, String fallbackLabel) {
     RouteNames.worldMap => const WorldMapScreen(),
     // RouteNames.googleCalendarSync => const GoogleCalendarSyncScreen(),
     // RouteNames.gmailDigest => const GmailDigestScreen(),
-    RouteNames.wrapped => const DiaryWrappedScreen(),
-    RouteNames.lifeCorrelator => const LifeCorrelatorScreen(),
+    RouteNames.wrapped => const InsightsHubScreen(),
+    RouteNames.lifeCorrelator => const InsightsHubScreen(),
     RouteNames.waxSealWorkshop => const WaxSealCarverScreen(),
-    RouteNames.emotionArc => const EmotionArcScreen(),
-    RouteNames.timeMirror => const TimeMirrorScreen(),
+    RouteNames.emotionArc => const InsightsHubScreen(),
+    RouteNames.timeMirror => const InsightsHubScreen(),
     RouteNames.archivalTimeline => const ArchivalTimelineScreen(),
     _ => PlaceholderScreen(title: fallbackLabel),
   };
+}
+
+class _ThemedNewEntryHost extends ConsumerWidget {
+  const _ThemedNewEntryHost({
+    this.initialDate,
+    this.initialCategoryId,
+    this.initialCategoryNameHint,
+    this.initialMoodId,
+    this.initialMoodNameHint,
+    this.initialTitle,
+    this.initialContent,
+    this.initialAudioPath,
+  });
+
+  final DateTime? initialDate;
+  final String? initialCategoryId;
+  final String? initialCategoryNameHint;
+  final String? initialMoodId;
+  final String? initialMoodNameHint;
+  final String? initialTitle;
+  final String? initialContent;
+  final String? initialAudioPath;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final active = ref.watch(activeSanctuaryIdProvider);
+    if (active == SanctuaryThemeId.classic) {
+      return EntryEditorScreen(
+        initialDate: initialDate,
+        initialCategoryId: initialCategoryId,
+        initialCategoryNameHint: initialCategoryNameHint,
+        initialMoodId: initialMoodId,
+        initialMoodNameHint: initialMoodNameHint,
+        initialTitle: initialTitle,
+        initialContent: initialContent,
+        initialAudioPath: initialAudioPath,
+      );
+    }
+    return SanctuaryEntryEditorScreen(
+      initialDate: initialDate,
+      initialCategoryId: initialCategoryId,
+      initialCategoryNameHint: initialCategoryNameHint,
+      initialMoodId: initialMoodId,
+      initialMoodNameHint: initialMoodNameHint,
+      initialTitle: initialTitle,
+      initialContent: initialContent,
+      initialAudioPath: initialAudioPath,
+    );
+  }
+}
+
+class _ThemedEntryDetailHost extends ConsumerWidget {
+  const _ThemedEntryDetailHost({
+    required this.entryId,
+    this.focusMediaId,
+    this.editMode = false,
+  });
+
+  final String entryId;
+  final String? focusMediaId;
+  final bool editMode;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final active = ref.watch(activeSanctuaryIdProvider);
+    if (active == SanctuaryThemeId.classic) {
+      return EntryEditorScreen(
+        entryId: entryId,
+        focusMediaId: focusMediaId,
+      );
+    }
+    if (editMode) {
+      return SanctuaryEntryEditorScreen(entryId: entryId);
+    }
+    return SanctuaryEntryReaderScreen(entryId: entryId);
+  }
 }
 
 /// Pure function — testable in isolation.

@@ -242,7 +242,9 @@ class NavSection {
   final List<NavItem> items;
 }
 
-/// 4 clean StoryPad-inspired categories wrapping all journal options cleanly.
+/// 4 clean categories wrapping all journal options without duplicates or
+/// removed analytics screens. Routine, Reminders, and Reflect live inside
+/// Daily Rituals.
 const List<NavSection> navSections = [
   NavSection(
     title: 'Journal & Memories',
@@ -264,14 +266,8 @@ const List<NavSection> navSections = [
       navInsightsHub,
       navStatistics,
       navMoodIntelligence,
-      navEmotionArc,
-      navTimeMirror,
-      navLifeCorrelator,
-      navWrapped,
       navSundaySummary,
       navDailyRituals,
-      navRoutine,
-      navReflection,
     ],
   ),
   NavSection(
@@ -287,7 +283,6 @@ const List<NavSection> navSections = [
   NavSection(
     title: 'Tools & Privacy',
     items: [
-      navReminders,
       navContacts,
       navBankVault,
       navCategories,
@@ -297,7 +292,7 @@ const List<NavSection> navSections = [
   ),
 ];
 
-/// Full navigation list — kept complete so ShellRoute registers every route.
+/// Active navigation routes registered inside ShellRoute.
 const List<NavItem> allNavItems = [
   navToday,
   navCalendar,
@@ -306,11 +301,7 @@ const List<NavItem> allNavItems = [
   navInsightsHub,
   navDailyRituals,
   navMoodIntelligence,
-  navLifeCorrelator,
-  navEmotionArc,
-  navTimeMirror,
   navArchivalTimeline,
-  navWrapped,
   navFootsteps,
   navGratitude,
   navTimeCapsules,

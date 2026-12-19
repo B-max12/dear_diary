@@ -4,8 +4,12 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/localization/app_localizations.dart';
+import '../../../core/routing/navigation_extensions.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_gif_icons.dart';
+import '../../../core/theme_engine/sanctuary_theme_provider.dart';
+import '../../../core/utils/date_format.dart';
+import '../../../services/google/drive_backup_state.dart';
 import '../../providers/customization_providers.dart';
 import '../../providers/session_provider.dart';
 import '../../providers/theme_providers.dart';
@@ -21,15 +25,81 @@ class SettingsScreen extends ConsumerWidget {
     final themeMode = ref.watch(themeModeProvider);
     final custom = ref.watch(appCustomizationsProvider);
     final langOption = AppLocalizations.optionFor(custom.localeCode);
+    final driveState = ref.watch(driveBackupCoordinatorProvider);
     final theme = Theme.of(context);
+    final sanctuaryDef = ref.watch(activeSanctuaryThemeProvider);
+    final atmosphere = ref.watch(sanctuaryAtmosphereProvider);
+    final isNight = atmosphere.resolveIsNight(theme.brightness, DateTime.now());
+    final useSanctuary = sanctuaryDef.id.usesSanctuaryChrome;
+    final tokens = sanctuaryDef.tokensFor(isNight);
+
+    String backupRowSubtitle() {
+      return switch (driveState.phase) {
+        DriveBackupPhase.syncing => 'Syncing…',
+        DriveBackupPhase.waiting => 'Waiting to back up…',
+        DriveBackupPhase.upToDate when driveState.isUpToDate =>
+          'Up to date · ${DiaryDateFormat.shortDate(driveState.lastVerifiedBackupAt!.toLocal())}, ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(driveState.lastVerifiedBackupAt!.toLocal()))}',
+        DriveBackupPhase.pendingChanges || DriveBackupPhase.upToDate =>
+          driveState.hasPendingChanges
+              ? '${driveState.pendingChangesCount} pending local change(s)'
+              : 'Saved locally · Tap to back up',
+        DriveBackupPhase.error =>
+          driveState.errorMessage ?? 'Backup failed · Tap to retry',
+        DriveBackupPhase.disconnected =>
+          'Saved locally · Connect Google Drive or Local Vault',
+      };
+    }
+
+    Widget backupRowTrailing() {
+      if (driveState.phase == DriveBackupPhase.syncing) {
+        return const SizedBox(
+          width: 20,
+          height: 20,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        );
+      }
+      if (driveState.isUpToDate) {
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Semantics(
+              label: 'Backup up to date',
+              child: const Icon(
+                Icons.check_circle_rounded,
+                key: Key('settings_drive_check'),
+                color: Color(0xFF16A34A),
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Icon(Icons.chevron_right_rounded),
+          ],
+        );
+      }
+      if (driveState.phase == DriveBackupPhase.error) {
+        return const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.error_outline_rounded, color: Color(0xFFDC2626), size: 20),
+            SizedBox(width: 4),
+            Icon(Icons.chevron_right_rounded),
+          ],
+        );
+      }
+      return const Icon(Icons.chevron_right_rounded);
+    }
 
     return Scaffold(
+      backgroundColor: useSanctuary ? tokens.background : null,
       appBar: AppBar(
+        backgroundColor: useSanctuary ? tokens.surface : null,
+        foregroundColor: useSanctuary ? tokens.textPrimary : null,
+        leading: const AppBackButton(fallbackRoute: RouteNames.more),
         title: Text(AppLocalizations.tr(custom.localeCode, 'settings')),
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 96),
           children: [
             // ── 1. My journal (Top of page) ──────────────────────
             Text('My journal', style: theme.textTheme.titleMedium),
@@ -180,6 +250,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   const Divider(height: 1),
                   ListTile(
+                    key: const Key('settings_data_backup_row'),
                     leading: const AnimatedGifIcon(
                       AppGifIcons.dataBackup,
                       size: 30,
@@ -190,10 +261,11 @@ class SettingsScreen extends ConsumerWidget {
                     title: Text(
                       AppLocalizations.tr(custom.localeCode, 'data_backup'),
                     ),
-                    subtitle: const Text(
-                      'Google Drive snapshots, media upload policy, export & vault',
+                    subtitle: Text(
+                      backupRowSubtitle(),
+                      key: const Key('settings_data_backup_status'),
                     ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
+                    trailing: backupRowTrailing(),
                     onTap: () => context.push(RouteNames.dataBackup),
                   ),
                   const Divider(height: 1),

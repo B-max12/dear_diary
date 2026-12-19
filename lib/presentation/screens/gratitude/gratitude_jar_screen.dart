@@ -6,9 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/routing/navigation_extensions.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme_engine/sanctuary_theme_id.dart';
+import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../core/utils/date_format.dart';
 import '../../../domain/entities/gratitude_jar.dart';
 import '../../../domain/entities/gratitude_note.dart';
+import '../../providers/customization_providers.dart';
 import '../../providers/gratitude_providers.dart';
 import '../../widgets/app_loading.dart';
 import '../../widgets/gratitude_jar_painter.dart';
@@ -158,27 +161,44 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
     return (1.0 - ((t - 0.78) / 0.22)).clamp(0.0, 1.0);
   }
 
-  Future<void> _playDropAndSave({
+  /// Plays the drop-and-settle visual animation AFTER durable storage has
+  /// already confirmed the note is safely written to disk.
+  ///
+  /// In Lite or reduced-motion mode, skips motion while preserving the exact
+  /// same durable save confirmation path.
+  Future<void> _playDropVisual({
     required String text,
     required int colorCode,
+    required bool reducedMotion,
   }) async {
+    if (!mounted) return;
+    if (reducedMotion) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Note saved and sealed in your jar.'),
+          duration: Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
     setState(() {
       _isDropping = true;
       _droppingColorCode = colorCode;
       _droppingNotePreview = text;
     });
     _dropController.reset();
-    await _dropController.forward();
-    await ref.read(gratitudeNotesProvider.notifier).addNote(
-          text: text,
-          colorCode: colorCode,
-        );
+    try {
+      await _dropController.forward();
+    } catch (_) {}
     if (mounted) {
       setState(() => _isDropping = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('✨ Note rolled, dropped & sealed in your jar!'),
+          content: Text('Note rolled, dropped & sealed in your jar.'),
           duration: Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
         ),
       );
     }
@@ -188,13 +208,31 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final notesAsync = ref.watch(gratitudeNotesProvider);
+    final activeSanctuaryId = ref.watch(activeSanctuaryIdProvider);
+    final activeSanctuaryDef = ref.watch(activeSanctuaryThemeProvider);
+    final custom = ref.watch(appCustomizationsProvider);
+    final reducedMotion =
+        MediaQuery.disableAnimationsOf(context) || custom.effectiveLiteMode;
+    final tokens = activeSanctuaryDef.tokensFor(isDark);
+    final useSanctuary = activeSanctuaryId.usesSanctuaryChrome;
 
     return Scaffold(
+      backgroundColor: useSanctuary ? tokens.background : null,
       appBar: AppBar(
+        backgroundColor: useSanctuary ? tokens.surface : null,
+        foregroundColor: useSanctuary ? tokens.textPrimary : null,
         leading: const AppBackButton(),
-        title: const Text(
-          'Gratitude Jar',
-          style: TextStyle(fontFamily: 'serif', fontWeight: FontWeight.bold),
+        title: Text(
+          switch (activeSanctuaryId) {
+            SanctuaryThemeId.typewriter => 'Apothecary Jar',
+            SanctuaryThemeId.etherealGlass => 'Crystal Gratitude Dome',
+            SanctuaryThemeId.jadeSerenity => 'Celadon Gratitude Vessel',
+            _ => 'Gratitude Jar',
+          },
+          style: TextStyle(
+            fontFamily: activeSanctuaryDef.headingFontFamily ?? 'serif',
+            fontWeight: FontWeight.bold,
+          ),
         ),
         actions: [
           IconButton(
@@ -328,12 +366,22 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
                                             notes: notes,
                                             isDark: isDark,
                                             lidOpenProgress: _lidOpenProgress,
-                                            ambientPhase:
-                                                _ambientController.value,
-                                            shakeProgress:
-                                                _shakeController.value,
+                                            ambientPhase: reducedMotion
+                                                ? 0.0
+                                                : _ambientController.value,
+                                            shakeProgress: reducedMotion
+                                                ? 0.0
+                                                : _shakeController.value,
                                             shakeSeed: _shakeSeed,
                                             jarTitle: currentJar.name,
+                                            sanctuaryId: activeSanctuaryId,
+                                            droppingProgress: _isDropping
+                                                ? _dropController.value
+                                                : null,
+                                            droppingColorCode:
+                                                _droppingColorCode,
+                                            accentOverride:
+                                                tokens.primaryAccent,
                                           ),
                                         ),
                                       ),
@@ -458,16 +506,17 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
 
                 // Interactive Shake & Random Unroll Strip
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 10,
+                    runSpacing: 8,
                     children: [
                       ActionChip(
                         avatar: const Icon(Icons.vibration_rounded, size: 16),
                         label: const Text('Shake Jar'),
                         onPressed: notes.isEmpty ? null : _shakeJar,
                       ),
-                      const SizedBox(width: 10),
                       ActionChip(
                         avatar: const Icon(Icons.auto_awesome_rounded, size: 16),
                         label: const Text('Pick a Blessing'),
@@ -540,166 +589,34 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
   }
 
   void _showAddNoteDialog(BuildContext context) {
-    final controller = TextEditingController();
-    var selectedColor = _jarPaperStyles.first.$1;
+    final reducedMotion = MediaQuery.disableAnimationsOf(context) ||
+        ref.read(appCustomizationsProvider).effectiveLiteMode;
 
-    showModalBottomSheet(
+    showModalBottomSheet<({String text, int colorCode})>(
       context: context,
       isScrollControlled: true,
+      useRootNavigator: false,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            final (paperFill, paperBorder) = _paperColorsForCode(selectedColor);
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '✨ Write on Your Blessing Scroll',
-                    style: TextStyle(
-                      fontFamily: 'serif',
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Write directly on the ruled scroll page — it will roll up and drop into your jar.',
-                    style: TextStyle(fontSize: 12.5, color: Colors.grey),
-                  ),
-                  const SizedBox(height: 14),
-
-                  CustomPaint(
-                    painter: _ScrollSheetPainter(
-                      paperColor: paperFill,
-                      borderColor: paperBorder,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
-                      child: TextField(
-                        controller: controller,
-                        autofocus: true,
-                        maxLines: 4,
-                        maxLength: 200,
-                        cursorColor: const Color(0xFF3E2411),
-                        style: const TextStyle(
-                          fontFamily: 'serif',
-                          fontSize: 16,
-                          color: Color(0xFF2B1D12),
-                          fontWeight: FontWeight.w600,
-                          height: 1.75,
-                        ),
-                        decoration: const InputDecoration(
-                          filled: false,
-                          fillColor: Colors.transparent,
-                          hintText:
-                              'Write your grateful memory right on this scroll...',
-                          hintStyle: TextStyle(
-                            color: Color(0xFF7A624D),
-                            fontFamily: 'serif',
-                            height: 1.75,
-                          ),
-                          counterStyle: TextStyle(
-                            color: Color(0xFF5C4330),
-                            fontWeight: FontWeight.w600,
-                          ),
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          disabledBorder: InputBorder.none,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  const Text(
-                    'Scroll Page Tone:',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 62,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _jarPaperStyles.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 10),
-                      itemBuilder: (ctx, idx) {
-                        final opt = _jarPaperStyles[idx];
-                        final isSelected = opt.$1 == selectedColor;
-                        return GestureDetector(
-                          onTap: () =>
-                              setModalState(() => selectedColor = opt.$1),
-                          child: SizedBox(
-                            width: 74,
-                            child: Column(
-                              children: [
-                                CustomPaint(
-                                  size: const Size(64, 40),
-                                  painter: _ScrollSheetPainter(
-                                    paperColor: opt.$3,
-                                    borderColor: isSelected
-                                        ? const Color(0xFFB45309)
-                                        : opt.$4,
-                                    compact: true,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  opt.$2,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: isSelected
-                                        ? FontWeight.bold
-                                        : FontWeight.normal,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () async {
-                        final text = controller.text.trim();
-                        if (text.isEmpty) return;
-                        Navigator.pop(ctx);
-                        // Switch back to active jar if viewing an archived jar
-                        ref.read(selectedGratitudeJarIdProvider.notifier).select(null);
-                        await _playDropAndSave(
-                          text: text,
-                          colorCode: selectedColor,
-                        );
-                      },
-                      child: const Text('Roll & Drop into Jar'),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
+      builder: (_) => _AddGratitudeNoteSheet(
+        onSave: (text, colorCode) async {
+          await ref.read(gratitudeNotesProvider.notifier).addNote(
+                text: text,
+                colorCode: colorCode,
+              );
+          ref.read(selectedGratitudeJarIdProvider.notifier).select(null);
+        },
+      ),
+    ).then((saved) {
+      if (saved != null && mounted) {
+        _playDropVisual(
+          text: saved.text,
+          colorCode: saved.colorCode,
+          reducedMotion: reducedMotion,
         );
-      },
-    );
+      }
+    });
   }
 
   void _showNotesSheet(BuildContext context, List<GratitudeNote> notes) {
@@ -846,16 +763,15 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
   }
 
   Widget _buildRollingScrollOverlay(double t, bool isDark) {
-    // Phase 1 (0.0–0.35): Card rolls into a compact parchment scroll above jar
-    // Phase 2 (0.35–0.85): Rolled scroll drops into the open jar mouth
-    // Phase 3 (0.85–1.0): Fades inside the jar
+    // Phase 1 (0.0–0.36): Card curls into a compact scroll above jar mouth;
+    // Phase 2 (0.36+): Drawn inside GratitudeJarPainter behind the front rim!
+    if (t >= 0.38) return const SizedBox.shrink();
     final rollProgress = (t / 0.35).clamp(0.0, 1.0);
-    final dropProgress = ((t - 0.35) / 0.50).clamp(0.0, 1.0);
-    final fadeProgress = t < 0.82 ? 1.0 : (1.0 - ((t - 0.82) / 0.18)).clamp(0.0, 1.0);
+    final fadeProgress = t < 0.32 ? 1.0 : (1.0 - ((t - 0.32) / 0.06)).clamp(0.0, 1.0);
 
-    final width = 160.0 - (124.0 * rollProgress);
-    final height = 74.0 - (52.0 * rollProgress);
-    final yOffset = -170.0 + (220.0 * Curves.easeInCubic.transform(dropProgress));
+    final width = 160.0 - (116.0 * rollProgress);
+    final height = 74.0 - (56.0 * rollProgress);
+    final yOffset = -165.0 + (75.0 * Curves.easeInQuad.transform(rollProgress));
 
     return Positioned(
       top: 150 + yOffset,
@@ -1036,4 +952,226 @@ class _ScrollSheetPainter extends CustomPainter {
       oldDelegate.paperColor != paperColor ||
       oldDelegate.borderColor != borderColor ||
       oldDelegate.compact != compact;
+}
+
+/// Dedicated stateful modal sheet owning its own [TextEditingController] so
+/// disposal runs strictly AFTER the closing transition completes, while
+/// single-flight durable persistence guarantees zero double-pop / crash exits.
+class _AddGratitudeNoteSheet extends StatefulWidget {
+  const _AddGratitudeNoteSheet({required this.onSave});
+
+  final Future<void> Function(String text, int colorCode) onSave;
+
+  @override
+  State<_AddGratitudeNoteSheet> createState() => _AddGratitudeNoteSheetState();
+}
+
+class _AddGratitudeNoteSheetState extends State<_AddGratitudeNoteSheet> {
+  late final TextEditingController _controller;
+  int _selectedColor = _GratitudeJarScreenState._jarPaperStyles.first.$1;
+  bool _submitting = false;
+  String? _saveError;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_submitting) return;
+    final text = _controller.text.trim();
+    if (text.isEmpty) return;
+
+    setState(() {
+      _submitting = true;
+      _saveError = null;
+    });
+
+    try {
+      // Durable persistence FIRST, completely independent of drop animation.
+      await widget.onSave(text, _selectedColor);
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+        Navigator.of(context).pop((text: text, colorCode: _selectedColor));
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _saveError =
+              'Could not save note locally. Your draft is still here — tap to retry.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (paperFill, paperBorder) =
+        _GratitudeJarScreenState._paperColorsForCode(_selectedColor);
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.only(
+          left: 20,
+          right: 20,
+          top: 16,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Write on Your Blessing Scroll',
+              style: TextStyle(
+                fontFamily: 'serif',
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Saved locally first — then curled and dropped gently into your vessel.',
+              style: TextStyle(fontSize: 12.5, color: Colors.grey),
+            ),
+            if (_saveError != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.red.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.red.withValues(alpha: 0.35)),
+                ),
+                child: Text(
+                  _saveError!,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Colors.redAccent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            CustomPaint(
+              painter: _ScrollSheetPainter(
+                paperColor: paperFill,
+                borderColor: paperBorder,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
+                child: TextField(
+                  controller: _controller,
+                  autofocus: true,
+                  maxLines: 4,
+                  maxLength: 200,
+                  cursorColor: const Color(0xFF3E2411),
+                  style: const TextStyle(
+                    fontFamily: 'serif',
+                    fontSize: 16,
+                    color: Color(0xFF2B1D12),
+                    fontWeight: FontWeight.w600,
+                    height: 1.75,
+                  ),
+                  decoration: const InputDecoration(
+                    filled: false,
+                    fillColor: Colors.transparent,
+                    hintText:
+                        'Write your grateful memory right on this scroll...',
+                    hintStyle: TextStyle(
+                      color: Color(0xFF7A624D),
+                      fontFamily: 'serif',
+                      height: 1.75,
+                    ),
+                    counterStyle: TextStyle(
+                      color: Color(0xFF5C4330),
+                      fontWeight: FontWeight.w600,
+                    ),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Scroll Page Tone:',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 62,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: _GratitudeJarScreenState._jarPaperStyles.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
+                itemBuilder: (ctx, idx) {
+                  final opt = _GratitudeJarScreenState._jarPaperStyles[idx];
+                  final isSelected = opt.$1 == _selectedColor;
+                  return GestureDetector(
+                    onTap: () => setState(() => _selectedColor = opt.$1),
+                    child: SizedBox(
+                      width: 74,
+                      child: Column(
+                        children: [
+                          CustomPaint(
+                            size: const Size(64, 40),
+                            painter: _ScrollSheetPainter(
+                              paperColor: opt.$3,
+                              borderColor: isSelected
+                                  ? const Color(0xFFB45309)
+                                  : opt.$4,
+                              compact: true,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            opt.$2,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                key: const Key('jar_roll_and_drop_button'),
+                onPressed: _submitting ? null : _submit,
+                child: _submitting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Roll & Drop into Jar'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
