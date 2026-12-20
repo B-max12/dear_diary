@@ -419,6 +419,24 @@ abstract final class SafinaDateQueryParser {
       }
     }
 
+    if (years.length > 1) {
+      buf.writeln('');
+      switch (parsed.language) {
+        case SafinaLanguage.urdu:
+          buf.writeln(
+            'یہ تحریریں مختلف سالوں کی ہیں۔ اگر آپ کسی خاص سال کی تحریر پر مزید بات کرنا چاہیں تو سال بتا دیں۔',
+          );
+        case SafinaLanguage.romanUrdu:
+          buf.writeln(
+            'Yeh entries mukhtalif saalon ki hain. Agar aap kisi khaas saal par focus karna chahein to saal bata dein.',
+          );
+        case SafinaLanguage.english:
+          buf.writeln(
+            'Because these records come from different years, let me know which year you would like to focus on if they reflect different moments.',
+          );
+      }
+    }
+
     return buf.toString().trim();
   }
 }

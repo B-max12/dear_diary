@@ -157,6 +157,24 @@ class ChatbotService {
       }
     }
 
+    // 1d. Grounded local handlers for the 4 Safina landing quick actions
+    // (works completely offline AND respects SafinaMemoryMode before retrieval).
+    final quickActionReply = await _tryHandleSafinaLandingAction(
+      userMessage: userMessage,
+      profile: profile,
+      language: detectedLanguage,
+      aiConfigured: _aiService.primaryProvider.isConfigured,
+    );
+    if (quickActionReply != null) {
+      await _chatRepo.addMessage(
+        conversationId: conversationId,
+        role: 'assistant',
+        content: quickActionReply.text,
+        entryRefs: quickActionReply.entryRefs,
+      );
+      return quickActionReply;
+    }
+
     // If AI is not configured, still allow offline keyword Diary Search if permitted
     if (!_aiService.primaryProvider.isConfigured) {
       if (mode == ChatMode.diarySearch &&
@@ -300,8 +318,9 @@ STRICT ACCURACY RULES:
 2. If the answer cannot be found in the context, clearly and warmly say so in the user's requested language.
 3. NEVER fabricate events, dates, people, or emotions that are not in the entries.
 4. When citing an event, mention the exact real date of the entry and preserve quotations accurately.
-5. Keep your tone empathetic, thoughtful, and private.
-6. NEVER use markdown symbols like hashtags (#, ##, ###), asterisks (*, **), underscores (_), em dashes (—), or horizontal rules (─). Use clean, natural punctuation.
+5. Reconcile follow-ups against the same authorized source entries. If two entries contain conflicting accounts or feelings across dates, explicitly explain both records by date, ask the user for clarification when needed, and never give an unsupported contradictory summary.
+6. Keep your tone empathetic, thoughtful, and private.
+7. NEVER use markdown symbols like hashtags (#, ##, ###), asterisks (*, **), underscores (_), em dashes (—), or horizontal rules (─). Use clean, natural punctuation.
 ''';
 
       prompt = '''
@@ -361,7 +380,7 @@ STRICT DOMAIN BOUNDARIES (CRITICAL):
 - When Web Search is enabled and live search results are provided below, use those real links, titles, and snippets directly in your reply rather than claiming you cannot search external sites or YouTube. If search results are empty or unavailable, be honest and offer helpful guidance or keywords the user can look up.
 
 You have two core responsibilities:
-1. COMPANION & DIARY AWARENESS: You have access to the user's recent diary entries. If the user discusses what they wrote, their thoughts, feelings, or past days, acknowledge and refer to their real entries warmly and accurately.
+1. COMPANION & DIARY AWARENESS: You have access to the user's recent diary entries. If the user discusses what they wrote, their thoughts, feelings, or past days, acknowledge and refer to their real entries warmly and accurately. Reconcile follow-ups against the same authorized entries, explain conflicting records by exact date rather than contradicting yourself, and ask for clarification when dates or details are ambiguous.
 2. EXPERT FEATURE GUIDE: You know every feature of Dear Diary intimately. If the user asks for help, wants to learn how something works, or asks what features exist, guide them clearly and effectively.
 
 DEAR DIARY COMPLETE FEATURES GUIDE (v5.0):
@@ -541,6 +560,199 @@ $webContext''';
       ));
     }
     return buffer.toString();
+  }
+
+  /// Public helper identifying whether [message] can be answered locally
+  /// without requiring an online AI provider key (date lookups OR the 4 Safina
+  /// landing quick actions).
+  static bool canHandleLocally(String message) {
+    if (SafinaDateQueryParser.parse(message) != null) return true;
+    return _matchLandingAction(message) != null;
+  }
+
+  static String? _matchLandingAction(String message) {
+    final lower = message.trim().toLowerCase();
+    if (lower.startsWith('reflect with me') ||
+        lower == 'reflect with me' ||
+        lower.contains('talk about my thoughts')) {
+      return 'reflect';
+    }
+    if (lower.startsWith('help me start writing') ||
+        lower.contains('gentle writing prompt')) {
+      return 'start_writing';
+    }
+    if (lower.startsWith('summarize today') ||
+        lower.contains('turn my day into a short note') ||
+        lower.contains('summary of today')) {
+      return 'summarize_today';
+    }
+    if (lower.startsWith('understand my mood') ||
+        lower.contains('patterns in my feelings') ||
+        lower.contains('mood patterns')) {
+      return 'understand_mood';
+    }
+    return null;
+  }
+
+  /// Handles the 4 Safina landing actions locally when offline/unconfigured
+  /// (and deterministically for local diary summaries/mood breakdowns) while
+  /// strictly enforcing [SafinaMemoryMode] before touching any diary entry.
+  Future<ChatbotResponse?> _tryHandleSafinaLandingAction({
+    required String userMessage,
+    required CompanionProfile profile,
+    required SafinaLanguage language,
+    required bool aiConfigured,
+  }) async {
+    final action = _matchLandingAction(userMessage);
+    if (action == null) return null;
+    // When AI is configured, let Reflect / Start Writing flow through the rich
+    // AI model while still handling Summarize Today & Understand My Mood
+    // deterministically offline if AI is unconfigured.
+    if (aiConfigured && (action == 'reflect' || action == 'start_writing')) {
+      return null;
+    }
+
+    final memoryAllowed = profile.memoryMode == SafinaMemoryMode.selectedDiaries;
+    List<DiaryEntry> permitted = const <DiaryEntry>[];
+    if (memoryAllowed) {
+      try {
+        final all = await _diaryRepo.getAll();
+        permitted = all
+            .where((e) => profile.isEntryPermitted(e.categoryId))
+            .toList()
+          ..sort((a, b) => b.entryDate.compareTo(a.entryDate));
+      } catch (_) {}
+    }
+
+    switch (action) {
+      case 'summarize_today':
+        if (!memoryAllowed) {
+          return const ChatbotResponse(
+            text:
+                'Diary memory is currently disabled in your Memory Mode settings, so I cannot read today\'s entries. Enable Selected Diaries above if you would like me to summarize today.',
+          );
+        }
+        final now = DateTime.now();
+        final todays = permitted
+            .where((e) =>
+                e.entryDate.year == now.year &&
+                e.entryDate.month == now.month &&
+                e.entryDate.day == now.day)
+            .toList();
+        if (todays.isEmpty) {
+          return const ChatbotResponse(
+            text:
+                'You haven\'t saved any diary entries for today yet. Whenever you are ready, write a few lines about how your day went and I can turn it into a short summary.',
+          );
+        }
+        final refs = [
+          for (final e in todays)
+            EntryReference(
+              entryId: e.id,
+              date: e.entryDate.toIso8601String().substring(0, 10),
+              title: e.title,
+            ),
+        ];
+        final lines = StringBuffer(
+          'Here is a concise summary of your ${todays.length} ${todays.length == 1 ? 'entry' : 'entries'} from today:\n',
+        );
+        for (final e in todays) {
+          final title =
+              (e.title?.trim().isNotEmpty ?? false) ? e.title!.trim() : 'Untitled';
+          final excerpt = SafinaDateQueryParser.safeExcerpt(e.content, maxChars: 140);
+          lines.writeln('- $title: "$excerpt"');
+        }
+        return ChatbotResponse(text: lines.toString().trim(), entryRefs: refs);
+
+      case 'understand_mood':
+        if (!memoryAllowed) {
+          return const ChatbotResponse(
+            text:
+                'Diary memory is currently disabled in your Memory Mode settings, so I cannot review your mood history. Switch to Selected Diaries if you want me to analyze your permitted entries.',
+          );
+        }
+        final recent = permitted.take(14).toList();
+        if (recent.isEmpty) {
+          return const ChatbotResponse(
+            text:
+                'I don\'t see any recent entries in your permitted diaries yet. Log a few entries with moods and I will help you spot real emotional patterns over time.',
+          );
+        }
+        final counts = <String, int>{};
+        for (final e in recent) {
+          final m = (e.moodId ?? '').trim();
+          if (m.isNotEmpty) {
+            counts[m] = (counts[m] ?? 0) + 1;
+          }
+        }
+        final refs = [
+          for (final e in recent.take(4))
+            EntryReference(
+              entryId: e.id,
+              date: e.entryDate.toIso8601String().substring(0, 10),
+              title: e.title,
+            ),
+        ];
+        if (counts.isEmpty) {
+          return ChatbotResponse(
+            text:
+                'You have ${recent.length} recent entries, though none have a mood tag selected yet. Adding a mood badge when writing will help me surface clearer emotional patterns.',
+            entryRefs: refs,
+          );
+        }
+        final sorted = counts.entries.toList()
+          ..sort((a, b) => b.value.compareTo(a.value));
+        final breakdown = sorted
+            .take(4)
+            .map((e) => '- ${e.key}: ${e.value} ${e.value == 1 ? 'entry' : 'entries'}')
+            .join('\n');
+        return ChatbotResponse(
+          text:
+              'Across your last ${recent.length} permitted entries, here are the moods you recorded most often:\n$breakdown\n\nWould you like to reflect on what contributed to feeling ${sorted.first.key}?',
+          entryRefs: refs,
+        );
+
+      case 'start_writing':
+        if (memoryAllowed && permitted.isNotEmpty) {
+          final latest = permitted.first;
+          final dateStr = latest.entryDate.toIso8601String().substring(0, 10);
+          final title = (latest.title?.trim().isNotEmpty ?? false)
+              ? latest.title!.trim()
+              : 'your recent page';
+          return ChatbotResponse(
+            text:
+                'Let\'s start gently. In "$title" ($dateStr), you shared a moment from your week. Today, you could begin with:\n- What stayed with me most since then?\n- One small quiet moment I noticed today.\n- Something I want to let go of before tonight.',
+            entryRefs: [
+              EntryReference(entryId: latest.id, date: dateStr, title: latest.title),
+            ],
+          );
+        }
+        return const ChatbotResponse(
+          text:
+              'Here are three gentle starting prompts for your next page:\n- What is one small detail from today you want to remember a year from now?\n- What feels lightest on your mind right now, and what feels heaviest?\n- If today were a chapter title, what would you call it?',
+        );
+
+      case 'reflect':
+        if (memoryAllowed && permitted.isNotEmpty) {
+          final latest = permitted.first;
+          final dateStr = latest.entryDate.toIso8601String().substring(0, 10);
+          final title = (latest.title?.trim().isNotEmpty ?? false)
+              ? latest.title!.trim()
+              : 'your latest entry';
+          return ChatbotResponse(
+            text:
+                'I am here to reflect with you. Looking at your most recent permitted entry, "$title" on $dateStr, what feeling stands out most when you think back on it? Take your time and share whatever is on your mind.',
+            entryRefs: [
+              EntryReference(entryId: latest.id, date: dateStr, title: latest.title),
+            ],
+          );
+        }
+        return const ChatbotResponse(
+          text:
+              'I am listening. What has been sitting quietly on your mind today? Even a single sentence is a good place to begin.',
+        );
+    }
+    return null;
   }
 
   /// Detects programming / code-writing requests so Safina stays strictly diary-focused.

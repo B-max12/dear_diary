@@ -12,13 +12,29 @@ import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../core/theme_engine/sanctuary_theme_tokens.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../domain/entities/app_customizations.dart';
+import '../../../services/update/website_update_coordinator.dart';
 import '../../providers/companion_providers.dart';
 import '../../providers/customization_providers.dart';
 import 'nav_items.dart';
 
-class HomeShell extends ConsumerWidget {
+class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key, required this.child});
   final Widget child;
+
+  @override
+  ConsumerState<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends ConsumerState<HomeShell> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(websiteUpdateProvider.notifier).runAutomaticCheckIfDue();
+      }
+    });
+  }
 
   String _capitalize(String value) {
     if (value.isEmpty) return value;
@@ -26,7 +42,12 @@ class HomeShell extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final child = widget.child;
+    final updateState = ref.watch(websiteUpdateProvider);
+    final updateNotifier = ref.read(websiteUpdateProvider.notifier);
+    final showUpdateNotice =
+        updateState.shouldShowNoticeAt(DateTime.now().toUtc());
     final location = GoRouterState.of(context).uri.path;
     final locale = ref.watch(appCustomizationsProvider).localeCode;
     final rawCompanion =
@@ -105,7 +126,80 @@ class HomeShell extends ConsumerWidget {
               ),
             if (width >= AppConstants.tabletBreakpoint)
               VerticalDivider(width: 1, color: theme.colorScheme.outlineVariant),
-            Expanded(child: child),
+            Expanded(
+              child: Column(
+                children: [
+                  if (showUpdateNotice && updateState.availableRelease != null)
+                    SafeArea(
+                      bottom: false,
+                      child: Material(
+                        key: const Key('website_update_notice_banner'),
+                        color: theme.colorScheme.primaryContainer,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.system_update_alt_rounded,
+                                size: 18,
+                                color: theme.colorScheme.onPrimaryContainer,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Dear Diary v${updateState.availableRelease!.versionName} available',
+                                      style: theme.textTheme.labelLarge?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        color: theme.colorScheme.onPrimaryContainer,
+                                      ),
+                                    ),
+                                    if (updateState
+                                        .availableRelease!.changelog.isNotEmpty)
+                                      Text(
+                                        updateState.availableRelease!.changelog,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodySmall?.copyWith(
+                                          color: theme.colorScheme.onPrimaryContainer,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              TextButton(
+                                key: const Key('website_update_later_btn'),
+                                onPressed: () =>
+                                    updateNotifier.dismissCurrentNotice(),
+                                child: const Text('Later'),
+                              ),
+                              FilledButton(
+                                key: const Key('website_update_download_btn'),
+                                onPressed: updateState.isDownloading
+                                    ? null
+                                    : () => updateNotifier
+                                        .downloadAvailableRelease(),
+                                child: Text(
+                                  updateState.isDownloading
+                                      ? 'Downloading…'
+                                      : 'Download',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  Expanded(child: child),
+                ],
+              ),
+            ),
           ],
         ),
         bottomNavigationBar: width >= AppConstants.tabletBreakpoint

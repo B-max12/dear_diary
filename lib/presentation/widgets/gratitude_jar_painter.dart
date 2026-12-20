@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme_engine/sanctuary_theme_id.dart';
 import '../../domain/entities/gratitude_note.dart';
+import '../../services/gratitude/gratitude_milestone.dart';
 
 /// Theme-distinct optical vessel & gratitude slip painter supporting all 5
 /// Personal Sanctuaries + Classic:
@@ -16,11 +17,15 @@ class GratitudeJarPainter extends CustomPainter {
   const GratitudeJarPainter({
     required this.notes,
     required this.isDark,
+    this.maxNotes = 200,
     this.lidOpenProgress = 0.0,
     this.ambientPhase = 0.0,
     this.shakeProgress = 0.0,
     this.shakeSeed = 1,
     this.jarTitle = 'GRATITUDE JAR',
+    this.engravedName,
+    this.vineGrowthProgress = 1.0,
+    this.crystalHighlightProgress = 0.0,
     this.sanctuaryId = SanctuaryThemeId.classic,
     this.droppingProgress,
     this.droppingColorCode,
@@ -29,11 +34,15 @@ class GratitudeJarPainter extends CustomPainter {
 
   final List<GratitudeNote> notes;
   final bool isDark;
+  final int maxNotes;
   final double lidOpenProgress;
   final double ambientPhase;
   final double shakeProgress;
   final int shakeSeed;
   final String jarTitle;
+  final String? engravedName;
+  final double vineGrowthProgress;
+  final double crystalHighlightProgress;
   final SanctuaryThemeId sanctuaryId;
   final double? droppingProgress;
   final int? droppingColorCode;
@@ -44,9 +53,12 @@ class GratitudeJarPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
 
-    final jarTopY = h * 0.20;
+    final jarTopY = h * 0.22;
     final jarBottomY = h * 0.91;
     final cornerRadius = w * 0.14;
+    final fillFraction =
+        GratitudeMilestone.computeFillFraction(notes.length, maxNotes);
+    final stage = GratitudeMilestone.stageFor(notes.length, maxNotes);
 
     // 1. Grounded contact shadow beneath jar base
     final baseShadow = Paint()
@@ -175,15 +187,16 @@ class GratitudeJarPainter extends CustomPainter {
         ).createShader(baseGlassRect),
     );
 
-    // Draw gravity-settled rolled slips
-    _paintSettledScrolls(canvas, w, h, jarTopY, jarBottomY);
+    // Draw gravity-settled rolled slips scaled faithfully to fillFraction
+    _paintSettledScrolls(canvas, w, h, jarTopY, jarBottomY, fillFraction);
 
     // Falling slip passing smoothly behind the vessel rim & settling onto pile
     if (droppingProgress != null && droppingProgress! >= 0.34) {
       final dropT = ((droppingProgress! - 0.34) / 0.56).clamp(0.0, 1.0);
       final easeT = Curves.bounceOut.transform(dropT);
-      final targetY = (jarBottomY - 26.0 - (notes.length.clamp(0, 24) ~/ 4) * 16.0)
-          .clamp(jarTopY + 42.0, jarBottomY - 22.0);
+      final usableDepth = (jarBottomY - jarTopY - 40.0);
+      final fillTopY = jarBottomY - 22.0 - (usableDepth * fillFraction);
+      final targetY = fillTopY.clamp(jarTopY + 38.0, jarBottomY - 22.0);
       final slipY = (jarTopY - 12.0) + (targetY - (jarTopY - 12.0)) * easeT;
       final slipX = w * 0.5 + math.sin(dropT * math.pi * 2) * 8.0 * (1.0 - dropT);
       _drawRolledScroll(
@@ -212,11 +225,36 @@ class GratitudeJarPainter extends CustomPainter {
       cornerRadius,
     );
 
+    // 5b. 25%+ Milestone: Golden filigree lattice hugging outer vessel walls
+    //     while leaving the center window & rolled notes unobstructed.
+    if (stage.hasLattice) {
+      _paintGoldenLattice(canvas, jarPath, w, h, jarTopY, jarBottomY);
+    }
+
+    // 5c. 50%+ Milestone: Engraved golden name plaque (or clean blank plaque
+    //     when no permitted display name is available).
+    if (stage.hasEngravedPlaque) {
+      _paintEngravedPlaque(canvas, w, h, jarTopY, jarBottomY);
+    }
+
     // 6. Threaded glass neck & vintage brass wire collar
     _paintJarNeckAndCollar(canvas, w, h, jarTopY);
 
-    // 7. Sculpted 3D Cork Stopper (animates up & tilts smoothly on lidOpenProgress)
-    _paintCorkStopper(canvas, w, h, jarTopY);
+    // 7. Lid: < 50% sculpted cork stopper; >= 50% hinged arched golden lid +
+    //    faceted crystal finial (hinges open cleanly before each drop).
+    if (stage.hasArchedLidAndCrystal) {
+      _paintArchedGoldenLidAndCrystal(canvas, w, h, jarTopY);
+    } else {
+      _paintCorkStopper(canvas, w, h, jarTopY);
+    }
+
+    // 8. 75%+ Milestone (FINAL): Two fine gold vines rising from the side
+    //    edges of the lattice up to the shoulders, each finishing in three
+    //    theme-specific translucent leaves framing the crystal (leaving center,
+    //    plaque, and opening unobstructed).
+    if (stage.hasVinesAndLeaves) {
+      _paint75VinesAndLeaves(canvas, w, h, jarTopY, jarBottomY);
+    }
   }
 
   Path _buildJarPath(
@@ -254,18 +292,29 @@ class GratitudeJarPainter extends CustomPainter {
     double h,
     double jarTopY,
     double jarBottomY,
+    double fillFraction,
   ) {
-    final visible = notes.take(36).toList();
-    if (visible.isEmpty) return;
+    final visibleCount = math.min(notes.length, 48);
+    if (visibleCount == 0) return;
 
-    // Gravity-settled pile stacking from the bottom up in neat staggered rows
+    // Scale pile height proportionally to verified fillFraction so at 75%
+    // the vessel visually appears three-quarters full of scrolls.
     const perRow = 4;
     const scrollW = 42.0;
     const scrollH = 14.5;
     final shakeEnergy = math.sin(shakeProgress * math.pi);
+    final usableHeight = (jarBottomY - jarTopY - 46.0);
+    final targetPileHeight = math.max(
+      18.0,
+      usableHeight * fillFraction,
+    );
+    final totalRows = math.max(1, (visibleCount / perRow).ceil());
+    final rowStep = totalRows <= 1
+        ? 16.0
+        : (targetPileHeight / (totalRows - 1)).clamp(9.0, 20.0);
 
-    for (var i = 0; i < visible.length; i++) {
-      final note = visible[i];
+    for (var i = 0; i < visibleCount; i++) {
+      final note = notes[i];
       final row = i ~/ perRow;
       final col = i % perRow;
       final seed = (note.id.hashCode ^ (i * 7919) ^ (shakeSeed * 131)) & 0x7fffffff;
@@ -280,8 +329,8 @@ class GratitudeJarPainter extends CustomPainter {
         w * 0.81,
       );
       final settledY =
-          (jarBottomY - 22.0 - row * 17.5 + jitterY).clamp(
-        jarTopY + 54.0,
+          (jarBottomY - 22.0 - row * rowStep + jitterY).clamp(
+        jarTopY + 38.0,
         jarBottomY - 18.0,
       );
 
@@ -642,15 +691,580 @@ class GratitudeJarPainter extends CustomPainter {
     canvas.restore();
   }
 
+  /// 25%+ Milestone: Fine golden diagonal filigree lattice wrapping the vessel
+  /// body while keeping scrolled notes crisp and visible through the diamond openings.
+  void _paintGoldenLattice(
+    Canvas canvas,
+    Path jarPath,
+    double w,
+    double h,
+    double jarTopY,
+    double jarBottomY,
+  ) {
+    canvas.save();
+    canvas.clipPath(jarPath);
+
+    final latticeTop = h * 0.44;
+    final latticeBottom = jarBottomY - 6;
+    final goldBase = switch (sanctuaryId) {
+      SanctuaryThemeId.typewriter => const Color(0xFFB5863C),
+      SanctuaryThemeId.etherealGlass => const Color(0xFFE0C896),
+      SanctuaryThemeId.jadeSerenity => const Color(0xFFD5B66E),
+      SanctuaryThemeId.myWorld =>
+        Color.lerp(const Color(0xFFD4AF37), accentOverride ?? const Color(0xFFD4AF37), 0.22)!,
+      _ => const Color(0xFFD4AF37),
+    };
+
+    final latticePaint = Paint()
+      ..color = goldBase.withValues(alpha: isDark ? 0.58 : 0.68)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.65;
+
+    final latticeHi = Paint()
+      ..color = const Color(0xFFFFF1C1).withValues(alpha: isDark ? 0.35 : 0.48)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.7;
+
+    // Horizontal gilded framing bands at top & bottom of the lattice girdle
+    for (final y in [latticeTop, latticeBottom]) {
+      canvas.drawLine(Offset(w * 0.08, y), Offset(w * 0.92, y), latticePaint);
+      canvas.drawLine(Offset(w * 0.08, y - 1.2), Offset(w * 0.92, y - 1.2), latticeHi);
+    }
+
+    // Criss-crossing diamond mesh spanning lower 55% of the vessel
+    const step = 28.0;
+    final heightSpan = latticeBottom - latticeTop;
+    for (var x = -heightSpan; x < w + heightSpan; x += step) {
+      canvas.drawLine(
+        Offset(x, latticeTop),
+        Offset(x + heightSpan * 0.78, latticeBottom),
+        latticePaint,
+      );
+      canvas.drawLine(
+        Offset(x + heightSpan * 0.78, latticeTop),
+        Offset(x, latticeBottom),
+        latticePaint,
+      );
+    }
+
+    // Subtle gilt pearls at outer lattice shoulder intersections
+    final pearlPaint = Paint()..color = const Color(0xFFF7DF9C);
+    for (var x = w * 0.14; x <= w * 0.86; x += step) {
+      canvas.drawCircle(Offset(x, latticeTop), 2.1, pearlPaint);
+    }
+
+    canvas.restore();
+  }
+
+  /// 50%+ Milestone: Engraved gold plaque centered cleanly below the jar neck;
+  /// renders a gleaming blank plaque whenever no permitted display name is set.
+  void _paintEngravedPlaque(
+    Canvas canvas,
+    double w,
+    double h,
+    double jarTopY,
+    double jarBottomY,
+  ) {
+    final plaqueCenter = Offset(w * 0.5, h * 0.375);
+    final plaqueRect = Rect.fromCenter(
+      center: plaqueCenter,
+      width: w * 0.46,
+      height: 24,
+    );
+    final plaqueRRect = RRect.fromRectAndRadius(
+      plaqueRect,
+      const Radius.circular(11),
+    );
+
+    // Drop shadow behind plaque
+    canvas.drawRRect(
+      plaqueRRect.shift(const Offset(0, 2)),
+      Paint()
+        ..color = Colors.black.withValues(alpha: isDark ? 0.35 : 0.16)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+
+    // Brushed gold metallic fill
+    canvas.drawRRect(
+      plaqueRRect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFFFDF0C4),
+            Color(0xFFD6AE4B),
+            Color(0xFF9C7221),
+          ],
+        ).createShader(plaqueRect),
+    );
+
+    // Fine inner engraved rim
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(plaqueRect.deflate(2.2), const Radius.circular(9)),
+      Paint()
+        ..color = const Color(0xFF6B4B12).withValues(alpha: 0.45)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.9,
+    );
+
+    final sanitized = GratitudeMilestone.sanitizeEngravingName(engravedName);
+    if (sanitized != null) {
+      final tp = TextPainter(
+        text: TextSpan(
+          text: sanitized,
+          style: const TextStyle(
+            fontFamily: 'serif',
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.6,
+            color: Color(0xFF3E2608),
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: plaqueRect.width - 14);
+      tp.paint(
+        canvas,
+        Offset(
+          plaqueCenter.dx - tp.width / 2,
+          plaqueCenter.dy - tp.height / 2,
+        ),
+      );
+    }
+  }
+
+  /// 50%+ Milestone: Hinged arched golden dome lid crowned with a faceted
+  /// translucent crystal finial. Hinges cleanly open around the right brass
+  /// clasp before each note drop and closes once the slip clears the rim.
+  void _paintArchedGoldenLidAndCrystal(
+    Canvas canvas,
+    double w,
+    double h,
+    double jarTopY,
+  ) {
+    final hingePivot = Offset(w * 0.76, jarTopY - 12);
+
+    // Brass hinge knuckle on right collar rim
+    canvas.drawCircle(
+      hingePivot,
+      4.5,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [Color(0xFFFFF0BE), Color(0xFF9B6E1F)],
+        ).createShader(Rect.fromCircle(center: hingePivot, radius: 5)),
+    );
+
+    canvas.save();
+    canvas.translate(hingePivot.dx, hingePivot.dy);
+    // Hinge lid smoothly open up to ~74 degrees counterclockwise around right pivot
+    canvas.rotate(1.28 * lidOpenProgress);
+    canvas.translate(-hingePivot.dx, -hingePivot.dy);
+
+    final rimY = jarTopY - 11;
+    final lidLeft = w * 0.24;
+    final lidRight = w * 0.76;
+
+    // Arched golden dome path
+    final archPath = Path()
+      ..moveTo(lidLeft, rimY)
+      ..cubicTo(
+        w * 0.27,
+        rimY - 24,
+        w * 0.73,
+        rimY - 24,
+        lidRight,
+        rimY,
+      )
+      ..close();
+
+    final archBounds = archPath.getBounds();
+    canvas.drawPath(
+      archPath,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [
+            Color(0xFF8C621B),
+            Color(0xFFF3D487),
+            Color(0xFFE2B857),
+            Color(0xFF7B5314),
+          ],
+          stops: [0.0, 0.36, 0.68, 1.0],
+        ).createShader(archBounds),
+    );
+    canvas.drawPath(
+      archPath,
+      Paint()
+        ..color = const Color(0xFF5D3D0D).withValues(alpha: 0.65)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4,
+    );
+
+    // Molded lid rim band
+    final rimBand = RRect.fromRectAndRadius(
+      Rect.fromLTWH(lidLeft - 2, rimY - 3, lidRight - lidLeft + 4, 6.5),
+      const Radius.circular(3.5),
+    );
+    canvas.drawRRect(
+      rimBand,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0xFF966B1F), Color(0xFFFFE7A6), Color(0xFF845A16)],
+        ).createShader(rimBand.outerRect),
+    );
+
+    // Faceted crystal finial perched atop the arched golden crown
+    final crystalCenter = Offset(w * 0.5, rimY - 28);
+    final crystalPath = Path()
+      ..moveTo(crystalCenter.dx, crystalCenter.dy - 14)
+      ..lineTo(crystalCenter.dx + 11, crystalCenter.dy - 1)
+      ..lineTo(crystalCenter.dx + 7, crystalCenter.dy + 11)
+      ..lineTo(crystalCenter.dx - 7, crystalCenter.dy + 11)
+      ..lineTo(crystalCenter.dx - 11, crystalCenter.dy - 1)
+      ..close();
+
+    final crystalPalette = switch (sanctuaryId) {
+      SanctuaryThemeId.etherealGlass => const [
+          Color(0xFFF3E8FF),
+          Color(0xFFA78BFA),
+          Color(0xFF6D28D9),
+        ],
+      SanctuaryThemeId.jadeSerenity => const [
+          Color(0xFFECFDF5),
+          Color(0xFF6EE7B7),
+          Color(0xFF0F766E),
+        ],
+      SanctuaryThemeId.typewriter => const [
+          Color(0xFFFFFBEB),
+          Color(0xFFF59E0B),
+          Color(0xFF92400E),
+        ],
+      SanctuaryThemeId.myWorld => [
+          Colors.white,
+          Color.lerp(accentOverride ?? const Color(0xFF8B5CF6), Colors.white, 0.35)!,
+          accentOverride ?? const Color(0xFF6D28D9),
+        ],
+      _ => const [
+          Color(0xFFFFFFFF),
+          Color(0xFFE0F2FE),
+          Color(0xFF7DD3FC),
+        ],
+    };
+
+    canvas.drawPath(
+      crystalPath,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: crystalPalette,
+        ).createShader(crystalPath.getBounds()),
+    );
+
+    // Internal crystal facet lines
+    final facetPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.72)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+    canvas.drawLine(
+      Offset(crystalCenter.dx, crystalCenter.dy - 14),
+      Offset(crystalCenter.dx - 3, crystalCenter.dy + 11),
+      facetPaint,
+    );
+    canvas.drawLine(
+      Offset(crystalCenter.dx - 11, crystalCenter.dy - 1),
+      Offset(crystalCenter.dx + 11, crystalCenter.dy - 1),
+      facetPaint,
+    );
+    canvas.drawPath(
+      crystalPath,
+      Paint()
+        ..color = const Color(0xFFD4AF37).withValues(alpha: 0.85)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.3,
+    );
+
+    // One-time soft highlight sweep across the crystal during the 700ms 75% flourish
+    if (crystalHighlightProgress > 0.0 && crystalHighlightProgress < 1.0) {
+      final sheenAlpha = math.sin(crystalHighlightProgress * math.pi).clamp(0.0, 1.0);
+      final sweepX = crystalCenter.dx - 16 + crystalHighlightProgress * 32;
+      canvas.save();
+      canvas.clipPath(crystalPath);
+      canvas.drawLine(
+        Offset(sweepX - 6, crystalCenter.dy - 18),
+        Offset(sweepX + 6, crystalCenter.dy + 18),
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.85 * sheenAlpha)
+          ..strokeWidth = 7.0
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
+      canvas.restore();
+    }
+
+    canvas.restore();
+  }
+
+  /// 75%+ Milestone (FINAL DESIGN):
+  /// - Grows two symmetrical fine gold vines from the left & right side edges
+  ///   of the 25% lattice up along the outer shoulders toward the crystal.
+  /// - Finishes each vine with THREE translucent theme-matched leaves framing
+  ///   the crystal while leaving the center, engraved plaque, and lid opening
+  ///   completely unobstructed.
+  void _paint75VinesAndLeaves(
+    Canvas canvas,
+    double w,
+    double h,
+    double jarTopY,
+    double jarBottomY,
+  ) {
+    final t = vineGrowthProgress.clamp(0.0, 1.0);
+    if (t <= 0.0) return;
+
+    final vineStartY = h * 0.44;
+    final leftVine = Path()
+      ..moveTo(w * 0.11, vineStartY)
+      ..cubicTo(
+        w * 0.06,
+        h * 0.34,
+        w * 0.11,
+        jarTopY + 4,
+        w * 0.25,
+        jarTopY - 12,
+      )
+      ..quadraticBezierTo(w * 0.33, jarTopY - 26, w * 0.39, jarTopY - 30);
+
+    final rightVine = Path()
+      ..moveTo(w * 0.89, vineStartY)
+      ..cubicTo(
+        w * 0.94,
+        h * 0.34,
+        w * 0.89,
+        jarTopY + 4,
+        w * 0.75,
+        jarTopY - 12,
+      )
+      ..quadraticBezierTo(w * 0.67, jarTopY - 26, w * 0.61, jarTopY - 30);
+
+    final vinePaint = Paint()
+      ..color = const Color(0xFFD9B24C)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+
+    final vineHi = Paint()
+      ..color = const Color(0xFFFFF3C7).withValues(alpha: 0.72)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8
+      ..strokeCap = StrokeCap.round;
+
+    for (final fullPath in [leftVine, rightVine]) {
+      for (final metric in fullPath.computeMetrics()) {
+        final partial = metric.extractPath(0.0, metric.length * t);
+        canvas.drawPath(partial, vinePaint);
+        canvas.drawPath(partial, vineHi);
+      }
+    }
+
+    // Bloom the three translucent leaves at the top of each vine framing the crystal
+    final leafScale = ((t - 0.55) / 0.45).clamp(0.0, 1.0);
+    if (leafScale <= 0.0) return;
+
+    final leftLeaves = <(Offset, double, double)>[
+      (Offset(w * 0.33, jarTopY - 22), -0.95, 13.0),
+      (Offset(w * 0.37, jarTopY - 30), -0.50, 14.5),
+      (Offset(w * 0.31, jarTopY - 33), -1.35, 12.0),
+    ];
+    final rightLeaves = <(Offset, double, double)>[
+      (Offset(w * 0.67, jarTopY - 22), 0.95, 13.0),
+      (Offset(w * 0.63, jarTopY - 30), 0.50, 14.5),
+      (Offset(w * 0.69, jarTopY - 33), 1.35, 12.0),
+    ];
+
+    for (final leaf in [...leftLeaves, ...rightLeaves]) {
+      _paintThemeMilestoneLeaf(
+        canvas: canvas,
+        anchor: leaf.$1,
+        angle: leaf.$2,
+        length: leaf.$3 * leafScale,
+      );
+    }
+  }
+
+  /// Renders a single translucent leaf in the exact approved material for each theme:
+  /// - Storybook: watercolor wash with soft feathered edge
+  /// - Typewriter: embossed brass outline with translucent enamel fill
+  /// - Ethereal Glass: refracted violet/ice glass with crisp specular highlight
+  /// - Jade Serenity: carved pale jade with delicate central vein
+  /// - My World: palette-aware translucent insert derived from user's accent
+  /// - Classic: clean minimal outline with sheer tint
+  void _paintThemeMilestoneLeaf({
+    required Canvas canvas,
+    required Offset anchor,
+    required double angle,
+    required double length,
+  }) {
+    canvas.save();
+    canvas.translate(anchor.dx, anchor.dy);
+    canvas.rotate(angle);
+
+    final halfW = length * 0.38;
+    final leafPath = Path()
+      ..moveTo(0, 0)
+      ..quadraticBezierTo(-halfW, -length * 0.45, 0, -length)
+      ..quadraticBezierTo(halfW, -length * 0.45, 0, 0)
+      ..close();
+
+    switch (sanctuaryId) {
+      case SanctuaryThemeId.storybook:
+        // Translucent watercolor leaf with soft bleed
+        canvas.drawPath(
+          leafPath,
+          Paint()
+            ..color = const Color(0xFF7CB686).withValues(alpha: 0.46)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.4),
+        );
+        canvas.drawPath(
+          leafPath,
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.bottomCenter,
+              end: Alignment.topCenter,
+              colors: [
+                const Color(0xFF5D9A6B).withValues(alpha: 0.65),
+                const Color(0xFFCAE3A8).withValues(alpha: 0.55),
+              ],
+            ).createShader(leafPath.getBounds()),
+        );
+        canvas.drawPath(
+          leafPath,
+          Paint()
+            ..color = const Color(0xFF5D8A5E).withValues(alpha: 0.55)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.8,
+        );
+
+      case SanctuaryThemeId.typewriter:
+        // Embossed antique brass rim + translucent warm enamel insert
+        canvas.drawPath(
+          leafPath,
+          Paint()..color = const Color(0xFF3E7B62).withValues(alpha: 0.48),
+        );
+        canvas.drawPath(
+          leafPath,
+          Paint()
+            ..color = const Color(0xFFC89B4B)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6,
+        );
+        canvas.drawLine(
+          Offset.zero,
+          Offset(0, -length * 0.8),
+          Paint()
+            ..color = const Color(0xFFF3D58D).withValues(alpha: 0.75)
+            ..strokeWidth = 0.8,
+        );
+
+      case SanctuaryThemeId.etherealGlass:
+        // Refracted twilight glass leaf with specular edge highlight
+        canvas.drawPath(
+          leafPath,
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.bottomLeft,
+              end: Alignment.topRight,
+              colors: [
+                const Color(0xFFA78BFA).withValues(alpha: 0.44),
+                const Color(0xFF93C5FD).withValues(alpha: 0.36),
+                Colors.white.withValues(alpha: 0.55),
+              ],
+            ).createShader(leafPath.getBounds()),
+        );
+        canvas.drawPath(
+          leafPath,
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.85)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.1,
+        );
+
+      case SanctuaryThemeId.jadeSerenity:
+        // Carved pale celadon jade leaf with delicate inner vein
+        canvas.drawPath(
+          leafPath,
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.bottomCenter,
+              end: Alignment.topCenter,
+              colors: [
+                const Color(0xFF68B69B).withValues(alpha: 0.62),
+                const Color(0xFFD5F3E6).withValues(alpha: 0.72),
+              ],
+            ).createShader(leafPath.getBounds()),
+        );
+        canvas.drawLine(
+          Offset.zero,
+          Offset(0, -length * 0.78),
+          Paint()
+            ..color = const Color(0xFF2D6A56).withValues(alpha: 0.55)
+            ..strokeWidth = 0.85,
+        );
+        canvas.drawPath(
+          leafPath,
+          Paint()
+            ..color = const Color(0xFF3E8C72).withValues(alpha: 0.72)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.0,
+        );
+
+      case SanctuaryThemeId.myWorld:
+        // Palette-aware translucent insert derived from user's chosen accent
+        final base = accentOverride ?? const Color(0xFF8B5CF6);
+        canvas.drawPath(
+          leafPath,
+          Paint()..color = base.withValues(alpha: 0.36),
+        );
+        canvas.drawPath(
+          leafPath,
+          Paint()
+            ..color = Color.lerp(base, const Color(0xFFD4AF37), 0.5)!
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.2,
+        );
+
+      case SanctuaryThemeId.classic:
+        // Clean outlines with minimal translucent gold tint
+        canvas.drawPath(
+          leafPath,
+          Paint()..color = const Color(0xFFEBD28B).withValues(alpha: 0.22),
+        );
+        canvas.drawPath(
+          leafPath,
+          Paint()
+            ..color = const Color(0xFFB88928)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.3,
+        );
+    }
+
+    canvas.restore();
+  }
+
   @override
   bool shouldRepaint(covariant GratitudeJarPainter oldDelegate) =>
       oldDelegate.notes.length != notes.length ||
+      oldDelegate.maxNotes != maxNotes ||
       oldDelegate.isDark != isDark ||
       oldDelegate.lidOpenProgress != lidOpenProgress ||
       oldDelegate.ambientPhase != ambientPhase ||
       oldDelegate.shakeProgress != shakeProgress ||
       oldDelegate.shakeSeed != shakeSeed ||
       oldDelegate.jarTitle != jarTitle ||
+      oldDelegate.engravedName != engravedName ||
+      oldDelegate.vineGrowthProgress != vineGrowthProgress ||
+      oldDelegate.crystalHighlightProgress != crystalHighlightProgress ||
       oldDelegate.sanctuaryId != sanctuaryId ||
       oldDelegate.droppingProgress != droppingProgress ||
       oldDelegate.droppingColorCode != droppingColorCode ||

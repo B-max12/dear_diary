@@ -437,7 +437,23 @@ class _SanctuaryEntryReaderScreenState
       color: tokens.textPrimary,
     );
 
-    // Editorial Drop Cap for Latin/LTR entries (matches all 5 Reader boards!)
+    final lines = trimmed.split('\n');
+    final hasRichSyntax = RegExp(
+      r'(\*\*[^*]+\*\*|\*[^*]+\*|__[^_]+__|~~[^~]+~~|^#{1,3}\s|^>\s|^[-•]\s|^\d+\.\s|^---$)',
+      multiLine: true,
+    ).hasMatch(trimmed);
+
+    if (hasRichSyntax) {
+      return Column(
+        crossAxisAlignment:
+            isRtl ? CrossAxisAlignment.end : CrossAxisAlignment.stretch,
+        children: [
+          for (final rawLine in lines) _buildRichLine(rawLine, def, tokens, baseStyle, isRtl),
+        ],
+      );
+    }
+
+    // Editorial Drop Cap for Latin/LTR plain-prose entries (matches all 5 Reader boards!)
     if (!isRtl && trimmed.length > 2 && RegExp(r'[A-Za-z]').hasMatch(trimmed[0])) {
       final firstChar = trimmed[0];
       final rest = trimmed.substring(1);
@@ -466,6 +482,133 @@ class _SanctuaryEntryReaderScreenState
       textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
       style: baseStyle,
     );
+  }
+
+  Widget _buildRichLine(
+    String rawLine,
+    SanctuaryThemeDefinition def,
+    SanctuaryColorTokens tokens,
+    TextStyle baseStyle,
+    bool isRtl,
+  ) {
+    final line = rawLine.trimRight();
+    if (line.trim().isEmpty) return const SizedBox(height: 10);
+    if (line.trim() == '---') {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Divider(color: tokens.border.withValues(alpha: 0.7)),
+      );
+    }
+    if (line.startsWith('# ')) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 4),
+        child: SelectableText.rich(
+          TextSpan(
+            children: _parseInlineSpans(
+              line.substring(2),
+              baseStyle.copyWith(
+                fontFamily: def.headingFontFamily ?? 'serif',
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                height: 1.3,
+              ),
+            ),
+          ),
+          textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+        ),
+      );
+    }
+    if (line.startsWith('## ')) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 3),
+        child: SelectableText.rich(
+          TextSpan(
+            children: _parseInlineSpans(
+              line.substring(3),
+              baseStyle.copyWith(
+                fontFamily: def.headingFontFamily ?? 'serif',
+                fontSize: 18.5,
+                fontWeight: FontWeight.w700,
+                height: 1.35,
+              ),
+            ),
+          ),
+          textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+        ),
+      );
+    }
+    if (line.startsWith('> ')) {
+      return Container(
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        decoration: BoxDecoration(
+          border: Border(
+            left: isRtl
+                ? BorderSide.none
+                : BorderSide(color: tokens.primaryAccent, width: 3),
+            right: isRtl
+                ? BorderSide(color: tokens.primaryAccent, width: 3)
+                : BorderSide.none,
+          ),
+          color: tokens.surfaceSecondary.withValues(alpha: 0.45),
+        ),
+        child: SelectableText.rich(
+          TextSpan(
+            children: _parseInlineSpans(
+              line.substring(2),
+              baseStyle.copyWith(fontStyle: FontStyle.italic),
+            ),
+          ),
+          textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: SelectableText.rich(
+        TextSpan(children: _parseInlineSpans(line, baseStyle)),
+        textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+      ),
+    );
+  }
+
+  List<InlineSpan> _parseInlineSpans(String text, TextStyle style) {
+    final spans = <InlineSpan>[];
+    final pattern = RegExp(
+      r'(\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|\*(.+?)\*)',
+    );
+    var cursor = 0;
+    for (final m in pattern.allMatches(text)) {
+      if (m.start > cursor) {
+        spans.add(TextSpan(text: text.substring(cursor, m.start), style: style));
+      }
+      if (m.group(2) != null) {
+        spans.add(TextSpan(
+          text: m.group(2),
+          style: style.copyWith(fontWeight: FontWeight.w800),
+        ));
+      } else if (m.group(3) != null) {
+        spans.add(TextSpan(
+          text: m.group(3),
+          style: style.copyWith(decoration: TextDecoration.underline),
+        ));
+      } else if (m.group(4) != null) {
+        spans.add(TextSpan(
+          text: m.group(4),
+          style: style.copyWith(decoration: TextDecoration.lineThrough),
+        ));
+      } else if (m.group(5) != null) {
+        spans.add(TextSpan(
+          text: m.group(5),
+          style: style.copyWith(fontStyle: FontStyle.italic),
+        ));
+      }
+      cursor = m.end;
+    }
+    if (cursor < text.length) {
+      spans.add(TextSpan(text: text.substring(cursor), style: style));
+    }
+    return spans;
   }
 
   Widget _wrapReaderCard({

@@ -589,6 +589,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                         context.push(RouteNames.analysis);
                       case HomeQuickShortcut.visitedMap:
                         context.push(RouteNames.footsteps);
+                      case HomeQuickShortcut.studyBuddy:
+                        context.push('${RouteNames.reminders}?tab=study');
+                      case HomeQuickShortcut.templates:
+                        context.push(RouteNames.templates);
                       case HomeQuickShortcut.voiceJournal:
                         context.push(RouteNames.voiceJournal);
                       case HomeQuickShortcut.waxSeal:
@@ -622,6 +626,8 @@ class _HomeSideQuickButtons extends StatelessWidget {
         HomeQuickShortcut.timeCapsules => AppGifIcons.timeCapsule,
         HomeQuickShortcut.aiInsights => AppGifIcons.aiInsight,
         HomeQuickShortcut.visitedMap => AppGifIcons.location,
+        HomeQuickShortcut.studyBuddy => AppGifIcons.reminder,
+        HomeQuickShortcut.templates => AppGifIcons.diary,
         HomeQuickShortcut.voiceJournal => AppGifIcons.musicNote,
         HomeQuickShortcut.waxSeal => AppGifIcons.waxSeal,
         HomeQuickShortcut.relaxSounds => AppGifIcons.musicBox,

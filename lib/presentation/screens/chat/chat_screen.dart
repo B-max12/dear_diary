@@ -3,13 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/routing/route_names.dart';
+import '../../../core/theme_engine/sanctuary_theme_id.dart';
 import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../core/utils/date_format.dart';
 import '../../../domain/entities/category.dart';
 import '../../../domain/entities/chat_message.dart';
 import '../../../domain/entities/companion_profile.dart';
 import '../../../services/ai/chat/chatbot_service.dart';
-import '../../../services/ai/chat/safina_date_query_parser.dart';
+import '../../../services/ai/chat/safina_draft_store.dart';
 import '../../../services/security/app_lock_service.dart';
 import '../../providers/ai_providers.dart';
 import '../../providers/chat_providers.dart';
@@ -39,26 +40,52 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   final ScrollController _scrollController = ScrollController();
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   ChatMode _currentMode = ChatMode.chat;
+  bool _suppressDraftSave = false;
+  String? _loadedDraftConvId;
+  String? _lastFailedMessage;
 
   @override
   void initState() {
     super.initState();
+    _textController.addListener(_onComposerChanged);
     _initConversation();
   }
 
   @override
   void dispose() {
+    _textController.removeListener(_onComposerChanged);
     _textController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
+  void _onComposerChanged() {
+    if (_suppressDraftSave) return;
+    final convId = ref.read(activeConversationIdProvider);
+    SafinaDraftStore.instance.saveDraft(convId, _textController.text);
+  }
+
+  Future<void> _restoreDraftFor(String? convId) async {
+    final keyId = convId ?? SafinaDraftStore.newConversationKey;
+    if (_loadedDraftConvId == keyId) return;
+    _loadedDraftConvId = keyId;
+    final saved = await SafinaDraftStore.instance.loadDraft(convId);
+    if (!mounted) return;
+    if (_textController.text != saved) {
+      _suppressDraftSave = true;
+      _textController.text = saved;
+      _textController.selection = TextSelection.collapsed(offset: saved.length);
+      _suppressDraftSave = false;
+    }
+  }
+
   Future<void> _initConversation() async {
-    final activeId = ref.read(activeConversationIdProvider);
+    var activeId = ref.read(activeConversationIdProvider);
     if (activeId == null) {
       final repo = ref.read(chatRepositoryProvider);
       final latest = await repo.getLatestConversation();
       if (latest != null && mounted) {
+        activeId = latest.id;
         ref.read(activeConversationIdProvider.notifier).state = latest.id;
       }
     }
@@ -68,9 +95,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         final entry = await ref.read(diaryRepositoryProvider).getById(widget.entryId!);
         if (entry != null && mounted) {
           final preview = entry.content.length > 150 ? '${entry.content.substring(0, 150)}...' : entry.content;
-          _textController.text = 'I want to discuss my entry "${entry.title ?? 'Recent memory'}": "$preview"';
+          final seeded = 'I want to discuss my entry "${entry.title ?? 'Recent memory'}": "$preview"';
+          _textController.text = seeded;
+          _textController.selection = TextSelection.collapsed(offset: seeded.length);
+          _loadedDraftConvId = activeId ?? SafinaDraftStore.newConversationKey;
+          return;
         }
       } catch (_) {}
+    }
+
+    if (mounted) {
+      await _restoreDraftFor(activeId);
     }
   }
 
@@ -78,32 +113,47 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final chatbot = await ref.read(chatbotServiceProvider.future);
     final newId = await chatbot.createConversation();
     ref.read(activeConversationIdProvider.notifier).state = newId;
+    await _restoreDraftFor(newId);
   }
 
   Future<void> _sendMessage([String? textToSend]) async {
-    final text = (textToSend ?? _textController.text).trim();
+    final fromComposer = textToSend == null;
+    final rawComposerAtSubmit = _textController.text;
+    final text = (textToSend ?? rawComposerAtSubmit).trim();
     if (text.isEmpty) return;
 
     final isGenerating = ref.read(chatIsGeneratingProvider);
     if (isGenerating) return;
 
-    _textController.clear();
     var conversationId = ref.read(activeConversationIdProvider);
     if (conversationId == null) {
       final chatbot = await ref.read(chatbotServiceProvider.future);
       conversationId = await chatbot.createConversation();
+      await SafinaDraftStore.instance.migrateNewDraft(conversationId);
+      _loadedDraftConvId = conversationId;
       ref.read(activeConversationIdProvider.notifier).state = conversationId;
     }
 
+    // Preserve draft in storage BEFORE attempting send so failed, offline,
+    // or cancelled sends never lose unsent text.
+    if (fromComposer) {
+      await SafinaDraftStore.instance.saveDraft(conversationId, rawComposerAtSubmit);
+    }
+
     ref.read(chatIsGeneratingProvider.notifier).state = true;
+    if (mounted && _lastFailedMessage != null) {
+      setState(() => _lastFailedMessage = null);
+    }
     _scrollToBottom();
 
     try {
       final primary = await ref.read(primaryAIProviderProvider.future);
-      final isLocalDateOrSearch =
-          _currentMode == ChatMode.diarySearch ||
-              SafinaDateQueryParser.parse(text) != null;
-      if (!primary.isConfigured && !isLocalDateOrSearch) {
+      final isLocalCapable = _currentMode == ChatMode.diarySearch ||
+          ChatbotService.canHandleLocally(text);
+      if (!primary.isConfigured && !isLocalCapable) {
+        if (mounted) {
+          setState(() => _lastFailedMessage = text);
+        }
         _showApiSetupGuideSheet();
         return;
       }
@@ -113,8 +163,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         userMessage: text,
         mode: _currentMode,
       );
+
+      // Clear ONLY the submitted version on confirmed send; preserve any new
+      // text typed by the user while the request was in flight.
+      if (fromComposer) {
+        final remaining = await SafinaDraftStore.instance.clearSubmittedOnly(
+          conversationId: conversationId,
+          submittedText: rawComposerAtSubmit,
+          currentComposerText: _textController.text,
+        );
+        if (mounted) {
+          _suppressDraftSave = true;
+          _textController.text = remaining;
+          _textController.selection =
+              TextSelection.collapsed(offset: remaining.length);
+          _suppressDraftSave = false;
+        }
+      }
     } catch (e) {
       if (mounted) {
+        setState(() => _lastFailedMessage = text);
         final err = e.toString().toLowerCase();
         if (err.contains('api key') ||
             err.contains('unconfigured') ||
@@ -129,13 +197,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                '$companionName could not respond. Please check your connection or AI settings.',
+                '$companionName could not respond. Your draft was preserved.',
               ),
               backgroundColor: theme.colorScheme.error,
               duration: const Duration(seconds: 8),
               action: SnackBarAction(
-                label: 'Settings',
-                onPressed: () => context.push(RouteNames.aiSettings),
+                label: 'Retry',
+                textColor: Colors.white,
+                onPressed: () => _sendMessage(text),
               ),
             ),
           );
@@ -470,6 +539,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final isSidebarOpen = ref.watch(chatHistorySidebarOpenProvider);
 
     final activeId = ref.watch(activeConversationIdProvider);
+    ref.listen<String?>(activeConversationIdProvider, (previous, next) {
+      if (previous != next) {
+        _restoreDraftFor(next);
+      }
+    });
     final lockedIds = ref.watch(lockedChatIdsProvider);
     final unlockedIds = ref.watch(unlockedChatIdsProvider);
 
@@ -597,6 +671,37 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     child: Column(
                       children: [
                         if (!isConfigured) _buildUnconfiguredBanner(theme),
+                        if (_lastFailedMessage != null)
+                          Container(
+                            key: const Key('safina_retry_banner'),
+                            color: theme.colorScheme.errorContainer
+                                .withValues(alpha: 0.45),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.sync_problem_rounded,
+                                  size: 16,
+                                  color: theme.colorScheme.error,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Message not sent. Draft saved safely.',
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ),
+                                TextButton(
+                                  key: const Key('safina_retry_send_button'),
+                                  onPressed: () => _sendMessage(_lastFailedMessage),
+                                  child: const Text('Retry'),
+                                ),
+                              ],
+                            ),
+                          ),
                         if (!isLocked) _buildModeSelector(theme),
                         if (isLocked)
                           Expanded(
@@ -721,12 +826,28 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Widget _buildModeSelector(ThemeData theme) {
     final companionName =
         ref.watch(companionProfileProvider).value?.effectiveName ?? 'Safina';
+    final sanctuaryDef = ref.watch(activeSanctuaryThemeProvider);
+    final atmosphere = ref.watch(sanctuaryAtmosphereProvider);
+    final isNight = atmosphere.resolveIsNight(theme.brightness, DateTime.now());
+    final useSanctuary = sanctuaryDef.id.usesSanctuaryChrome;
+    final tokens = sanctuaryDef.tokensFor(isNight);
+    final accent = useSanctuary ? tokens.primaryAccent : theme.colorScheme.primary;
+    final onAccent = useSanctuary
+        ? (accent.computeLuminance() > 0.55 ? Colors.black87 : Colors.white)
+        : theme.colorScheme.onPrimary;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        border: Border(bottom: BorderSide(color: theme.dividerColor.withValues(alpha: 0.5))),
+        color: useSanctuary ? tokens.surface : theme.colorScheme.surface,
+        border: Border(
+          bottom: BorderSide(
+            color: useSanctuary
+                ? tokens.border.withValues(alpha: 0.6)
+                : theme.dividerColor.withValues(alpha: 0.5),
+          ),
+        ),
       ),
       child: Center(
         child: SegmentedButton<ChatMode>(
@@ -734,6 +855,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           style: ButtonStyle(
             visualDensity: VisualDensity.compact,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            backgroundColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) return accent;
+              return useSanctuary ? tokens.background : null;
+            }),
+            foregroundColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) return onAccent;
+              return useSanctuary ? tokens.textPrimary : null;
+            }),
+            side: useSanctuary
+                ? WidgetStatePropertyAll(BorderSide(color: tokens.border))
+                : null,
           ),
           segments: [
             ButtonSegment<ChatMode>(
@@ -759,134 +891,326 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Widget _buildEmptyState(ThemeData theme) {
-    final isTalk = _currentMode == ChatMode.chat;
-    final samplePrompts = isTalk
-        ? [
-            'Tell me an inspiring thought for today',
-            'How can I stay focused on my personal goals?',
-            'Suggest a creative writing topic',
-            'Help me reflect on gratitude',
-          ]
-        : [
-            'What did I write about my goals?',
-            'When did I first mention coding?',
-            'How many entries did I write this month?',
-            'What did I do last weekend?',
-          ];
-
+    final sanctuaryDef = ref.watch(activeSanctuaryThemeProvider);
+    final atmosphere = ref.watch(sanctuaryAtmosphereProvider);
+    final isNight = atmosphere.resolveIsNight(theme.brightness, DateTime.now());
+    final useSanctuary = sanctuaryDef.id.usesSanctuaryChrome;
+    final tokens = sanctuaryDef.tokensFor(isNight);
     final companionName =
         ref.watch(companionProfileProvider).value?.effectiveName ?? 'Safina';
 
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              isTalk ? Icons.auto_awesome_rounded : Icons.manage_search_rounded,
-              size: 56,
-              color: theme.colorScheme.primary.withValues(alpha: 0.7),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              isTalk ? 'Talk with $companionName' : 'Search Your Diary',
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              isTalk
-                  ? '$companionName is your empathetic, thoughtful companion.\nAsk questions, explore ideas, or reflect together.'
-                  : '$companionName strictly searches and recalls your personal diary entries.\nDates and citations are accurately provided.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 24),
-            if (ref.watch(primaryAIProviderProvider).value?.isConfigured == false) ...[
-              Card(
-                elevation: 0,
-                color: theme.colorScheme.surfaceContainerHighest,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
+    final headingFamily =
+        useSanctuary ? (sanctuaryDef.headingFontFamily ?? 'serif') : 'serif';
+    final accent = useSanctuary ? tokens.primaryAccent : theme.colorScheme.primary;
+    final cardSurface = useSanctuary
+        ? tokens.surface
+        : theme.colorScheme.surfaceContainerLowest;
+    final borderCol = useSanctuary
+        ? tokens.border
+        : theme.colorScheme.outlineVariant.withValues(alpha: 0.5);
+    final primaryText =
+        useSanctuary ? tokens.textPrimary : theme.colorScheme.onSurface;
+    final secondaryText = useSanctuary
+        ? tokens.textSecondary
+        : theme.colorScheme.onSurfaceVariant;
+
+    final headerGradient = switch (sanctuaryDef.id) {
+      SanctuaryThemeId.storybook => const [Color(0xFF3E3A5E), Color(0xFF9C7B5C)],
+      SanctuaryThemeId.typewriter => const [Color(0xFF2B2016), Color(0xFF6B4C2B)],
+      SanctuaryThemeId.etherealGlass => const [Color(0xFF282454), Color(0xFF8B7AE0)],
+      SanctuaryThemeId.jadeSerenity => const [Color(0xFFD5E9DC), Color(0xFFF3EFE6)],
+      SanctuaryThemeId.myWorld => const [Color(0xFFCDE1EF), Color(0xFFF1E7F9)],
+      SanctuaryThemeId.classic => [
+          theme.colorScheme.primaryContainer,
+          theme.colorScheme.surface,
+        ],
+    };
+    final darkBanner = sanctuaryDef.id == SanctuaryThemeId.storybook ||
+        sanctuaryDef.id == SanctuaryThemeId.typewriter ||
+        sanctuaryDef.id == SanctuaryThemeId.etherealGlass;
+    final bannerTitleColor = darkBanner ? Colors.white : primaryText;
+    final bannerSubColor = darkBanner
+        ? Colors.white.withValues(alpha: 0.88)
+        : secondaryText;
+
+    final bannerAsset =
+        useSanctuary ? sanctuaryDef.assets.heroFor(isNight) : null;
+
+    final bannerGlyph = switch (sanctuaryDef.id) {
+      SanctuaryThemeId.storybook => '🏮',
+      SanctuaryThemeId.typewriter => '🪔',
+      SanctuaryThemeId.etherealGlass => '🪷',
+      SanctuaryThemeId.jadeSerenity => '🌸',
+      SanctuaryThemeId.myWorld => '✨',
+      SanctuaryThemeId.classic => '🌿',
+    };
+
+    final actions = <({
+      Key key,
+      IconData icon,
+      String title,
+      String subtitle,
+      String prompt,
+    })>[
+      (
+        key: const Key('safina_action_reflect'),
+        icon: Icons.edit_note_rounded,
+        title: 'Reflect with me',
+        subtitle: 'Talk about your thoughts',
+        prompt: 'Reflect with me about my thoughts today',
+      ),
+      (
+        key: const Key('safina_action_start_writing'),
+        icon: Icons.lightbulb_outline_rounded,
+        title: 'Help me start writing',
+        subtitle: 'Get a gentle prompt',
+        prompt: 'Help me start writing with a gentle writing prompt',
+      ),
+      (
+        key: const Key('safina_action_summarize_today'),
+        icon: Icons.format_list_bulleted_rounded,
+        title: 'Summarize today',
+        subtitle: 'Turn your day into a short note',
+        prompt: 'Summarize today',
+      ),
+      (
+        key: const Key('safina_action_understand_mood'),
+        icon: Icons.show_chart_rounded,
+        title: 'Understand my mood',
+        subtitle: 'Find patterns in your feelings',
+        prompt: 'Understand my mood patterns',
+      ),
+    ];
+
+    return SingleChildScrollView(
+      key: const Key('safina_landing_view'),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Illustrated Safina Landing Header (matches Row 2 Col 2 across all 5 boards)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              height: 118,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: headerGradient,
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.vpn_key_outlined, size: 20, color: Colors.amber),
-                          const SizedBox(width: 8),
-                          Text('AI Setup Guide Available',
-                              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+                border: Border.all(color: borderCol.withValues(alpha: 0.6)),
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (bannerAsset != null)
+                    Image.asset(
+                      bannerAsset,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    ),
+                  Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          headerGradient.first.withValues(alpha: 0.72),
+                          headerGradient.last.withValues(alpha: 0.28),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'No API key is configured yet. Follow our quick guide to get a free key (Groq, OpenRouter, etc.) and connect your favorite model in seconds.',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          TextButton.icon(
-                            icon: const Icon(Icons.help_outline, size: 16),
-                            label: const Text('Read Guide'),
-                            onPressed: () => context.push(RouteNames.featuresGuide),
-                          ),
-                          const SizedBox(width: 8),
-                          FilledButton.tonalIcon(
-                            icon: const Icon(Icons.settings_outlined, size: 16),
-                            label: const Text('AI Settings'),
-                            onPressed: () => context.push(RouteNames.aiSettings),
-                          ),
-                        ],
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 20),
-            ],
-            const SizedBox(height: 24),
-            Text(
-              'Try asking:',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.primary,
-                fontWeight: FontWeight.w600,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 16,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                companionName,
+                                style: TextStyle(
+                                  fontFamily: headingFamily,
+                                  fontSize: 25,
+                                  fontWeight: FontWeight.w700,
+                                  color: bannerTitleColor,
+                                  height: 1.1,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Your gentle guide for reflection.',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: bannerSubColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(bannerGlyph, style: const TextStyle(fontSize: 34)),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.center,
+          ),
+
+          const SizedBox(height: 14),
+
+          // Support prompt pill matching boards
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: cardSurface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: borderCol),
+            ),
+            child: Row(
               children: [
-                for (final prompt in samplePrompts)
-                  ActionChip(
-                    label: Text(prompt, style: theme.textTheme.bodySmall),
-                    onPressed: () => _sendMessage(prompt),
+                Expanded(
+                  child: Text(
+                    'How can I support you today?',
+                    style: TextStyle(
+                      fontFamily: headingFamily,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: primaryText,
+                    ),
                   ),
+                ),
+                Icon(Icons.chevron_right_rounded, size: 18, color: secondaryText),
               ],
             ),
+          ),
+
+          const SizedBox(height: 12),
+
+          // Four Reference Action Cards wired to real local + AI flows
+          for (final item in actions)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Material(
+                color: cardSurface,
+                borderRadius: BorderRadius.circular(18),
+                child: InkWell(
+                  key: item.key,
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: () => _sendMessage(item.prompt),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: borderCol),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.14),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(item.icon, size: 20, color: accent),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.title,
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: primaryText,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                item.subtitle,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: secondaryText,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: secondaryText,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+          if (ref.watch(primaryAIProviderProvider).value?.isConfigured ==
+              false) ...[
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: cardSurface.withValues(alpha: 0.8),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: borderCol),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.vpn_key_outlined, size: 18, color: accent),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Offline local reflection & date search active. Add an AI key for open conversation.',
+                      style: TextStyle(fontSize: 11.5, color: secondaryText),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => context.push(RouteNames.aiSettings),
+                    child: const Text('AI Setup'),
+                  ),
+                ],
+              ),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
 
   Widget _buildInputBar(ThemeData theme, bool isGenerating) {
     final isTalk = _currentMode == ChatMode.chat;
+    final sanctuaryDef = ref.watch(activeSanctuaryThemeProvider);
+    final atmosphere = ref.watch(sanctuaryAtmosphereProvider);
+    final isNight = atmosphere.resolveIsNight(theme.brightness, DateTime.now());
+    final useSanctuary = sanctuaryDef.id.usesSanctuaryChrome;
+    final tokens = sanctuaryDef.tokensFor(isNight);
+    final accent = useSanctuary ? tokens.primaryAccent : theme.colorScheme.primary;
+
     return Container(
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        border: Border(top: BorderSide(color: theme.dividerColor)),
+        color: useSanctuary ? tokens.surface : theme.colorScheme.surface,
+        border: Border(
+          top: BorderSide(
+            color: useSanctuary ? tokens.border : theme.dividerColor,
+          ),
+        ),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: SafeArea(
@@ -894,32 +1218,48 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           children: [
             Expanded(
               child: TextField(
+                key: const Key('safina_composer_field'),
                 controller: _textController,
                 minLines: 1,
                 maxLines: 4,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => _sendMessage(),
+                style: useSanctuary
+                    ? TextStyle(color: tokens.textPrimary)
+                    : null,
                 decoration: InputDecoration(
                   hintText: isTalk
                       ? 'Talk with ${ref.watch(companionProfileProvider).value?.effectiveName ?? 'Safina'} about anything...'
                       : 'Search your diary entries...',
                   hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.hintColor,
+                    color: useSanctuary ? tokens.textSecondary : theme.hintColor,
                   ),
                   filled: true,
-                  fillColor: theme.colorScheme.surfaceContainerHighest
-                      .withValues(alpha: 0.35),
+                  fillColor: useSanctuary
+                      ? tokens.background.withValues(alpha: 0.72)
+                      : theme.colorScheme.surfaceContainerHighest
+                          .withValues(alpha: 0.35),
                   contentPadding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide.none,
+                    borderSide: useSanctuary
+                        ? BorderSide(color: tokens.border)
+                        : BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(24),
+                    borderSide: useSanctuary
+                        ? BorderSide(color: tokens.border)
+                        : BorderSide.none,
                   ),
                 ),
               ),
             ),
             const SizedBox(width: 8),
             IconButton.filled(
+              key: const Key('safina_send_button'),
+              style: IconButton.styleFrom(backgroundColor: accent),
               icon: isGenerating
                   ? const SizedBox(
                       width: 18,
@@ -977,6 +1317,25 @@ class _ChatBubble extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final isUser = message.isUser;
+    final sanctuaryDef = ref.watch(activeSanctuaryThemeProvider);
+    final atmosphere = ref.watch(sanctuaryAtmosphereProvider);
+    final isNight = atmosphere.resolveIsNight(theme.brightness, DateTime.now());
+    final useSanctuary = sanctuaryDef.id.usesSanctuaryChrome;
+    final tokens = sanctuaryDef.tokensFor(isNight);
+    final accent = useSanctuary ? tokens.primaryAccent : theme.colorScheme.primary;
+    final onAccent = useSanctuary
+        ? (accent.computeLuminance() > 0.55 ? Colors.black87 : Colors.white)
+        : theme.colorScheme.onPrimary;
+    final assistantBg = useSanctuary
+        ? tokens.surface
+        : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45);
+    final assistantBorder = useSanctuary
+        ? tokens.border
+        : theme.colorScheme.outlineVariant.withValues(alpha: 0.4);
+    final assistantText =
+        useSanctuary ? tokens.textPrimary : theme.colorScheme.onSurface;
+    final assistantMuted =
+        useSanctuary ? tokens.textSecondary : theme.hintColor.withValues(alpha: 0.8);
 
     // Destructive delete proposal (Task 23).
     if (!isUser && message.proposedDelete != null) {
@@ -998,20 +1357,12 @@ class _ChatBubble extends ConsumerWidget {
         ),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: isUser
-              ? theme.colorScheme.primary
-              : theme.colorScheme.surfaceContainerHighest
-                  .withValues(alpha: 0.45),
+          color: isUser ? accent : assistantBg,
           borderRadius: BorderRadius.circular(16).copyWith(
             bottomRight: isUser ? const Radius.circular(2) : null,
             bottomLeft: !isUser ? const Radius.circular(2) : null,
           ),
-          border: isUser
-              ? null
-              : Border.all(
-                  color: theme.colorScheme.outlineVariant
-                      .withValues(alpha: 0.4),
-                ),
+          border: isUser ? null : Border.all(color: assistantBorder),
         ),
         child: Column(
           crossAxisAlignment:
@@ -1022,20 +1373,19 @@ class _ChatBubble extends ConsumerWidget {
                   ? message.content
                   : ChatbotService.cleanSafinaText(message.content),
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: isUser
-                    ? theme.colorScheme.onPrimary
-                    : theme.colorScheme.onSurface,
+                fontFamily: useSanctuary ? sanctuaryDef.bodyFontFamily : null,
+                color: isUser ? onAccent : assistantText,
                 height: 1.4,
               ),
             ),
             if (!isUser && message.entryRefs.isNotEmpty) ...[
               const SizedBox(height: 10),
-              const Divider(height: 12),
+              Divider(height: 12, color: assistantBorder),
               Text(
                 'Referenced Entries:',
                 style: theme.textTheme.labelSmall?.copyWith(
                   fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.primary,
+                  color: accent,
                 ),
               ),
               const SizedBox(height: 6),
@@ -1043,7 +1393,8 @@ class _ChatBubble extends ConsumerWidget {
                 spacing: 6,
                 runSpacing: 6,
                 children: [
-                  for (final r in message.entryRefs) _EntryRefCard(ref: r),
+                  for (final r in message.entryRefs)
+                    _EntryRefCard(ref: r, accent: accent),
                 ],
               ),
             ],
@@ -1058,8 +1409,8 @@ class _ChatBubble extends ConsumerWidget {
                   DiaryDateFormat.time(message.createdAt),
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: isUser
-                        ? theme.colorScheme.onPrimary.withValues(alpha: 0.7)
-                        : theme.hintColor.withValues(alpha: 0.8),
+                        ? onAccent.withValues(alpha: 0.72)
+                        : assistantMuted,
                     fontSize: 10,
                   ),
                 ),
@@ -1073,8 +1424,8 @@ class _ChatBubble extends ConsumerWidget {
                       Icons.delete_outline_rounded,
                       size: 14,
                       color: isUser
-                          ? theme.colorScheme.onPrimary.withValues(alpha: 0.7)
-                          : theme.hintColor.withValues(alpha: 0.8),
+                          ? onAccent.withValues(alpha: 0.72)
+                          : assistantMuted,
                     ),
                   ),
                 ),
@@ -1088,13 +1439,15 @@ class _ChatBubble extends ConsumerWidget {
 }
 
 class _EntryRefCard extends StatelessWidget {
-  const _EntryRefCard({required this.ref});
+  const _EntryRefCard({required this.ref, this.accent});
 
   final EntryReference ref;
+  final Color? accent;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final accentColor = accent ?? theme.colorScheme.primary;
     final title = (ref.title ?? '').trim();
     final date = ref.date;
 
@@ -1104,29 +1457,28 @@ class _EntryRefCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: theme.colorScheme.primary.withValues(alpha: 0.08),
+          color: accentColor.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: accentColor.withValues(alpha: 0.28)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.menu_book_outlined,
-                size: 14, color: theme.colorScheme.primary),
+            Icon(Icons.menu_book_outlined, size: 14, color: accentColor),
             const SizedBox(width: 6),
             Flexible(
               child: Text(
                 title.isEmpty ? date : '$date: $title',
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.w500,
+                  color: accentColor,
+                  fontWeight: FontWeight.w600,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
             const SizedBox(width: 4),
-            Icon(Icons.chevron_right,
-                size: 14, color: theme.colorScheme.primary),
+            Icon(Icons.chevron_right, size: 14, color: accentColor),
           ],
         ),
       ),

@@ -83,6 +83,8 @@ enum HomeQuickShortcut {
   timeCapsules('time_capsules', 'Time Capsules', 'assets/custom_icons/letter.png', Color(0xFFD97757)),
   aiInsights('ai_insights', 'AI Insights', 'assets/custom_icons/dawn_ai.png', Color(0xFF9C6B3C)),
   visitedMap('visited_map', 'Visited Places Map', 'assets/custom_icons/location.png', Color(0xFF4CA96E)),
+  studyBuddy('study_buddy', 'BunBun Study Buddy', 'assets/custom_icons/music_box.png', Color(0xFF6B8E55)),
+  templates('templates', 'Guided Templates', 'assets/custom_icons/letter.png', Color(0xFF7C3AED)),
   voiceJournal('voice_journal', 'Voice Journal', 'assets/custom_icons/music.png', Color(0xFF5B7DB1)),
   waxSeal('wax_seal', 'Wax Seal Carver', 'assets/custom_icons/campfire.png', Color(0xFFA8383B)),
   relaxSounds('relax_sounds', 'Relaxing Sounds', 'assets/custom_icons/music_box.png', Color(0xFF6B8E78));
@@ -93,12 +95,21 @@ enum HomeQuickShortcut {
   final String iconAsset;
   final Color accentColor;
 
+  static const int maxActive = 4;
+
   static const List<String> defaultIds = [
     'gratitude_jar',
     'time_capsules',
     'ai_insights',
     'visited_map',
   ];
+
+  static HomeQuickShortcut? byId(String id) {
+    for (final s in values) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
 }
 
 /// Selectable Personal Sanctuaries UI themes — all 6 are live & ready!

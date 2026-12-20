@@ -146,6 +146,12 @@ class ReminderService {
     });
   }
 
+  /// Stops the background reminder polling timer cleanly (used on dispose / tests).
+  void stopPeriodicCheck() {
+    _ticker?.cancel();
+    _ticker = null;
+  }
+
   Future<void> _checkPendingReminders() async {
     try {
       final now = DateTime.now();
@@ -419,5 +425,79 @@ class ReminderService {
     } catch (e) {
       debugPrint('Could not schedule local notification: $e');
     }
+  }
+
+  static const int studyBuddyNotificationId = 907741;
+
+  /// Schedules a privacy-safe Study Buddy completion alert containing ZERO
+  /// personal diary content. Returns `true` ONLY when notification permission
+  /// is enabled and the platform scheduler accepts the alert.
+  Future<bool> scheduleStudyBuddyAlert({
+    required DateTime fireAt,
+    required String sessionId,
+  }) async {
+    try {
+      await init();
+      final permitted = await areNotificationsEnabled();
+      if (!permitted) return false;
+      final diff = fireAt.difference(DateTime.now());
+      if (diff.isNegative) return false;
+
+      const androidDetails = AndroidNotificationDetails(
+        channelId,
+        channelName,
+        channelDescription: channelDescription,
+        importance: Importance.high,
+        priority: Priority.high,
+        playSound: true,
+        enableVibration: true,
+        visibility: NotificationVisibility.public,
+        icon: '@mipmap/ic_launcher',
+        category: AndroidNotificationCategory.alarm,
+      );
+      const darwinDetails = DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: false,
+        presentSound: true,
+      );
+      const details = NotificationDetails(
+        android: androidDetails,
+        iOS: darwinDetails,
+        macOS: darwinDetails,
+        linux: LinuxNotificationDetails(),
+      );
+      final tzFire = tz.TZDateTime.from(fireAt, tz.local);
+      try {
+        await _notifications.zonedSchedule(
+          id: studyBuddyNotificationId,
+          title: 'BunBun Focus Complete',
+          body: 'Your study session finished. Come back to check in with BunBun!',
+          scheduledDate: tzFire,
+          notificationDetails: details,
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+          payload: 'study_buddy:$sessionId',
+        );
+        return true;
+      } catch (_) {
+        await _notifications.zonedSchedule(
+          id: studyBuddyNotificationId,
+          title: 'BunBun Focus Complete',
+          body: 'Your study session finished. Come back to check in with BunBun!',
+          scheduledDate: tzFire,
+          notificationDetails: details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          payload: 'study_buddy:$sessionId',
+        );
+        return true;
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> cancelStudyBuddyAlert() async {
+    try {
+      await _notifications.cancel(id: studyBuddyNotificationId);
+    } catch (_) {}
   }
 }

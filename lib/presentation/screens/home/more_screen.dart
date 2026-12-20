@@ -101,73 +101,150 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ── Compact Top Header + Search (zero excess gap) ──
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-                child: Row(
-                  children: [
-                    if (_selectedSection != null) ...[
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        icon: Icon(
-                          Icons.arrow_back_rounded,
-                          color: useSanctuary ? tokens.textPrimary : null,
-                        ),
-                        onPressed: () {
-                          AppHaptics.selection();
-                          setState(() => _selectedSection = null);
-                        },
+              // ── Theme-Illustrated More Banner (Row 2 Col 4 across all 5 boards) ──
+              if (useSanctuary && _selectedSection == null)
+                SizedBox(
+                  height: 126,
+                  width: double.infinity,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.asset(
+                        sanctuaryDef.assets.heroFor(isNight),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) =>
+                            Container(color: tokens.deepAccent),
                       ),
-                      const SizedBox(width: 4),
-                    ],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _selectedSection?.title ?? 'More',
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              fontFamily: useSanctuary
-                                  ? (sanctuaryDef.headingFontFamily ?? 'serif')
-                                  : null,
-                              fontWeight: FontWeight.w800,
-                              color: useSanctuary ? tokens.textPrimary : null,
-                            ),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.34),
+                              tokens.background.withValues(alpha: 0.92),
+                            ],
                           ),
-                          if (_selectedSection == null)
-                            Text(
-                              useSanctuary
-                                  ? sanctuaryDef.moreSubtitle
-                                  : 'Explore your journal library & settings',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: useSanctuary
-                                    ? tokens.textSecondary
-                                    : theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'More',
+                                    style: theme.textTheme.headlineSmall?.copyWith(
+                                      fontFamily:
+                                          sanctuaryDef.headingFontFamily ?? 'serif',
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white,
+                                      shadows: const [
+                                        Shadow(color: Colors.black54, blurRadius: 8),
+                                      ],
+                                    ),
+                                  ),
+                                  Text(
+                                    sanctuaryDef.moreSubtitle,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: Colors.white.withValues(alpha: 0.92),
+                                      shadows: const [
+                                        Shadow(color: Colors.black54, blurRadius: 6),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                        ],
-                      ),
-                    ),
-                    if (_selectedSection == null)
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          foregroundColor:
-                              useSanctuary ? tokens.primaryAccent : null,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20),
-                          ),
+                            FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                backgroundColor: tokens.surface.withValues(alpha: 0.92),
+                                foregroundColor: tokens.textPrimary,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                              ),
+                              onPressed: () {
+                                AppHaptics.selection();
+                                context.push(RouteNames.chooseUi);
+                              },
+                              icon: const Icon(Icons.palette_outlined, size: 16),
+                              label: const Text('UI'),
+                            ),
+                          ],
                         ),
-                        onPressed: () {
-                          AppHaptics.selection();
-                          context.push(RouteNames.chooseUi);
-                        },
-                        icon: const Icon(Icons.palette_outlined, size: 16),
-                        label: const Text('UI'),
                       ),
-                  ],
+                    ],
+                  ),
+                )
+              else
+                // ── Compact Top Header (Classic or drilled-in section) ──
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                  child: Row(
+                    children: [
+                      if (_selectedSection != null) ...[
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            Icons.arrow_back_rounded,
+                            color: useSanctuary ? tokens.textPrimary : null,
+                          ),
+                          onPressed: () {
+                            AppHaptics.selection();
+                            setState(() => _selectedSection = null);
+                          },
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _selectedSection?.title ?? 'More',
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontFamily: useSanctuary
+                                    ? (sanctuaryDef.headingFontFamily ?? 'serif')
+                                    : null,
+                                fontWeight: FontWeight.w800,
+                                color: useSanctuary ? tokens.textPrimary : null,
+                              ),
+                            ),
+                            if (_selectedSection == null)
+                              Text(
+                                'Explore your journal library & settings',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (_selectedSection == null)
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                          ),
+                          onPressed: () {
+                            AppHaptics.selection();
+                            context.push(RouteNames.chooseUi);
+                          },
+                          icon: const Icon(Icons.palette_outlined, size: 16),
+                          label: const Text('UI'),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
 
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),

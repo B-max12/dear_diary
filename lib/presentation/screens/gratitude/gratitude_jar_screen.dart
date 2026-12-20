@@ -11,8 +11,10 @@ import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../core/utils/date_format.dart';
 import '../../../domain/entities/gratitude_jar.dart';
 import '../../../domain/entities/gratitude_note.dart';
+import '../../../services/gratitude/gratitude_milestone.dart';
 import '../../providers/customization_providers.dart';
 import '../../providers/gratitude_providers.dart';
+import '../../providers/session_provider.dart';
 import '../../widgets/app_loading.dart';
 import '../../widgets/gratitude_jar_painter.dart';
 
@@ -31,8 +33,10 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
   late final AnimationController _dropController;
   late final AnimationController _ambientController;
   late final AnimationController _shakeController;
+  late final AnimationController _vineFlourishController;
 
   bool _isDropping = false;
+  bool _isFlourishing75 = false;
   int _shakeSeed = 1;
   int _droppingColorCode = 0xFFE5A93C;
   String _droppingNotePreview = '';
@@ -59,6 +63,10 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
       vsync: this,
       duration: const Duration(milliseconds: 1100),
     );
+    _vineFlourishController = AnimationController(
+      vsync: this,
+      duration: GratitudeMilestone.vineFlourishDuration,
+    );
   }
 
   @override
@@ -67,6 +75,7 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
     _dropController.dispose();
     _ambientController.dispose();
     _shakeController.dispose();
+    _vineFlourishController.dispose();
     super.dispose();
   }
 
@@ -288,6 +297,13 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
           );
           final notes = allNotes.where((n) => n.jarId == currentJar.id).toList();
           final shelfJars = jars.where((j) => j.id != currentJar.id).toList();
+          final stage =
+              GratitudeMilestone.stageFor(notes.length, currentJar.maxNotes);
+          final pct =
+              GratitudeMilestone.flooredPercent(notes.length, currentJar.maxNotes);
+          final permittedName = GratitudeMilestone.sanitizeEngravingName(
+            ref.watch(sessionProvider).value?.displayName,
+          );
 
           return SafeArea(
             child: Column(
@@ -319,7 +335,7 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
                   ),
                 ),
                 Text(
-                  '${notes.length} / ${currentJar.maxNotes} blessings · '
+                  '${notes.length} / ${currentJar.maxNotes} blessings ($pct%) · '
                   '${DiaryDateFormat.shortDate(currentJar.startDate)}'
                   '${currentJar.endDate != null ? " → ${DiaryDateFormat.shortDate(currentJar.endDate!)}" : " → Present"}',
                   style: TextStyle(
@@ -327,7 +343,35 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
                     color: isDark ? Colors.grey[400] : Colors.grey[600],
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 6),
+                Container(
+                  key: const Key('jar_milestone_badge'),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: (useSanctuary
+                            ? tokens.primaryAccent
+                            : const Color(0xFFD4AF37))
+                        .withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: (useSanctuary
+                              ? tokens.primaryAccent
+                              : const Color(0xFFD4AF37))
+                          .withValues(alpha: 0.42),
+                    ),
+                  ),
+                  child: Text(
+                    'Stage ${stage.percent}% · ${stage.label}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: useSanctuary
+                          ? tokens.textPrimary
+                          : (isDark ? const Color(0xFFF6D98A) : const Color(0xFF7B5314)),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
 
                 // Animated Mason Jar + Side Shelf of Archived/Other Jars
                 Expanded(
@@ -341,6 +385,7 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
                               _dropController,
                               _ambientController,
                               _shakeController,
+                              _vineFlourishController,
                             ]),
                             builder: (context, child) {
                               final wobble = math.sin(
@@ -348,22 +393,34 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
                                   ) *
                                   (1.0 - _shakeController.value) *
                                   0.08;
+                              final vineProgress = _isFlourishing75
+                                  ? Curves.easeOutCubic
+                                      .transform(_vineFlourishController.value)
+                                  : 1.0;
+                              final crystalHighlight = _isFlourishing75
+                                  ? _vineFlourishController.value
+                                  : 0.0;
                               return Stack(
                                 alignment: Alignment.center,
                                 clipBehavior: Clip.none,
                                 children: [
                                   Transform.translate(
-                                    offset: Offset(0, _jarBounce.value),
+                                    offset: Offset(
+                                      0,
+                                      reducedMotion ? 0 : _jarBounce.value,
+                                    ),
                                     child: Transform.rotate(
-                                      angle: wobble,
+                                      angle: reducedMotion ? 0 : wobble,
                                       child: GestureDetector(
                                         onTap: () =>
                                             _showNotesSheet(context, notes),
                                         onHorizontalDragEnd: (_) => _shakeJar(),
                                         child: CustomPaint(
+                                          key: const Key('gratitude_jar_canvas'),
                                           size: const Size(256, 356),
                                           painter: GratitudeJarPainter(
                                             notes: notes,
+                                            maxNotes: currentJar.maxNotes,
                                             isDark: isDark,
                                             lidOpenProgress: _lidOpenProgress,
                                             ambientPhase: reducedMotion
@@ -374,6 +431,10 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
                                                 : _shakeController.value,
                                             shakeSeed: _shakeSeed,
                                             jarTitle: currentJar.name,
+                                            engravedName: permittedName,
+                                            vineGrowthProgress: vineProgress,
+                                            crystalHighlightProgress:
+                                                crystalHighlight,
                                             sanctuaryId: activeSanctuaryId,
                                             droppingProgress: _isDropping
                                                 ? _dropController.value
@@ -591,6 +652,7 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
   void _showAddNoteDialog(BuildContext context) {
     final reducedMotion = MediaQuery.disableAnimationsOf(context) ||
         ref.read(appCustomizationsProvider).effectiveLiteMode;
+    bool shouldPlay75Flourish = false;
 
     showModalBottomSheet<({String text, int colorCode})>(
       context: context,
@@ -601,20 +663,49 @@ class _GratitudeJarScreenState extends ConsumerState<GratitudeJarScreen>
       ),
       builder: (_) => _AddGratitudeNoteSheet(
         onSave: (text, colorCode) async {
+          final jarsBefore = ref.read(gratitudeJarsProvider).value ?? const <GratitudeJar>[];
+          final activeBefore = jarsBefore.isNotEmpty
+              ? jarsBefore.firstWhere((j) => !j.isCompleted, orElse: () => jarsBefore.last)
+              : GratitudeJar(id: 'jar_1', name: 'Jar #1', startDate: DateTime.now());
+          final notesBefore = (ref.read(gratitudeNotesProvider).value ?? const <GratitudeNote>[])
+              .where((n) => n.jarId == activeBefore.id)
+              .length;
+
+          // Durable storage commit happens BEFORE evaluating any stage transition.
+          // If addNote throws, this returns via exception and never advances the stage.
           await ref.read(gratitudeNotesProvider.notifier).addNote(
                 text: text,
                 colorCode: colorCode,
               );
           ref.read(selectedGratitudeJarIdProvider.notifier).select(null);
+
+          shouldPlay75Flourish =
+              await GratitudeMilestone.evaluateCommittedCrossing(
+            jarId: activeBefore.id,
+            previousCount: notesBefore,
+            newCount: notesBefore + 1,
+            maxNotes: activeBefore.maxNotes,
+            reducedMotion: reducedMotion,
+          );
         },
       ),
-    ).then((saved) {
+    ).then((saved) async {
       if (saved != null && mounted) {
-        _playDropVisual(
+        await _playDropVisual(
           text: saved.text,
           colorCode: saved.colorCode,
           reducedMotion: reducedMotion,
         );
+        if (shouldPlay75Flourish && mounted) {
+          setState(() => _isFlourishing75 = true);
+          _vineFlourishController.reset();
+          try {
+            await _vineFlourishController.forward();
+          } catch (_) {}
+          if (mounted) {
+            setState(() => _isFlourishing75 = false);
+          }
+        }
       }
     });
   }

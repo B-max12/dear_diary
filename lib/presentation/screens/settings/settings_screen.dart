@@ -10,11 +10,10 @@ import '../../../core/theme/app_gif_icons.dart';
 import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../core/utils/date_format.dart';
 import '../../../services/google/drive_backup_state.dart';
+import '../../../services/update/website_update_coordinator.dart';
 import '../../providers/customization_providers.dart';
 import '../../providers/session_provider.dart';
-import '../../providers/theme_providers.dart';
 import '../../widgets/user_avatar.dart';
-import '../../widgets/vintage_theme_selector.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -22,10 +21,11 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionProvider);
-    final themeMode = ref.watch(themeModeProvider);
     final custom = ref.watch(appCustomizationsProvider);
     final langOption = AppLocalizations.optionFor(custom.localeCode);
     final driveState = ref.watch(driveBackupCoordinatorProvider);
+    final updateState = ref.watch(websiteUpdateProvider);
+    final updateNotifier = ref.read(websiteUpdateProvider.notifier);
     final theme = Theme.of(context);
     final sanctuaryDef = ref.watch(activeSanctuaryThemeProvider);
     final atmosphere = ref.watch(sanctuaryAtmosphereProvider);
@@ -156,71 +156,9 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
 
-            const SizedBox(height: 28),
+            const SizedBox(height: 24),
 
-            // ── 2. Appearance (Second section) ───────────────────
-            Text('Appearance', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const VintageThemeSelector(),
-                    const Divider(height: 36),
-                    Text(
-                      'Theme Mode',
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Choose between light paper, dark parchment, or follow your system settings.',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 14),
-                    SegmentedButton<ThemeMode>(
-                      style: const ButtonStyle(
-                        visualDensity: VisualDensity.compact,
-                        padding: WidgetStatePropertyAll(
-                          EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                        ),
-                      ),
-                      segments: const [
-                        ButtonSegment(
-                          value: ThemeMode.light,
-                          label: Text('Light', softWrap: false, maxLines: 1),
-                          icon: Icon(Icons.light_mode_outlined),
-                        ),
-                        ButtonSegment(
-                          value: ThemeMode.dark,
-                          label: Text('Dark', softWrap: false, maxLines: 1),
-                          icon: Icon(Icons.dark_mode_outlined),
-                        ),
-                        ButtonSegment(
-                          value: ThemeMode.system,
-                          label: Text('System', softWrap: false, maxLines: 1),
-                          icon: Icon(Icons.brightness_auto_outlined),
-                        ),
-                      ],
-                      selected: {themeMode},
-                      onSelectionChanged: (newSelection) {
-                        ref
-                            .read(themeModeProvider.notifier)
-                            .setThemeMode(newSelection.first);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 28),
-
-            // ── 3. General (StoryPad Hub) ────────────────────────
+            // ── 2. General & Appearance (Consolidated under Customizations) ──
             Text(
               AppLocalizations.tr(custom.localeCode, 'general'),
               style: theme.textTheme.titleMedium,
@@ -593,6 +531,159 @@ class SettingsScreen extends ConsumerWidget {
                         fontStyle: FontStyle.italic,
                       ),
                     ),
+                  ],
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
+            // ── Settings → About → Updates (Section 10 Policy) ───
+            Card(
+              key: const Key('settings_about_updates_card'),
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.system_update_rounded,
+                          size: 20,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'About · Updates',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    if (!updateState.isWebsiteChannel)
+                      Text(
+                        'Updates for this store installation are delivered through Google Play. Website update checks are disabled.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      )
+                    else ...[
+                      Text(
+                        'Checks public release metadata on aurlabs.online at most once every 24 hours when online. No account token, journal text, device ID, or analytics are sent, and APK downloads never start without your tap.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          height: 1.35,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SwitchListTile(
+                        key: const Key('settings_auto_update_switch'),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Automatic Daily Update Checks'),
+                        subtitle: Text(
+                          updateState.isDebugBuild
+                              ? 'Disabled automatically in debug builds'
+                              : (updateState.autoCheckEnabled
+                                  ? 'Checks once per 24h when connected'
+                                  : 'Off — manual check remains available'),
+                        ),
+                        value: updateState.autoCheckEnabled,
+                        onChanged: updateState.isAutoPolicySupported
+                            ? (v) => updateNotifier.setAutoCheckEnabled(v)
+                            : null,
+                      ),
+                      if (updateState.lastSuccessfulCheckAtUtc != null)
+                        Text(
+                          'Last verified check: ${DiaryDateFormat.shortDate(updateState.lastSuccessfulCheckAtUtc!.toLocal())}',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      if (updateState.lastAttemptAtUtc != null)
+                        Text(
+                          'Last check attempt: ${DiaryDateFormat.shortDate(updateState.lastAttemptAtUtc!.toLocal())}',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      if (updateState.statusMessage != null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          updateState.statusMessage!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                      if (updateState.errorMessage != null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          updateState.errorMessage!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.error,
+                          ),
+                        ),
+                      ],
+                      if (updateState.isDownloading) ...[
+                        const SizedBox(height: 8),
+                        LinearProgressIndicator(value: updateState.downloadProgress),
+                      ],
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.tonalIcon(
+                            key: const Key('settings_manual_update_button'),
+                            icon: updateState.isChecking
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.refresh_rounded, size: 18),
+                            label: Text(
+                              updateState.isChecking
+                                  ? 'Checking…'
+                                  : 'Check for Updates',
+                            ),
+                            onPressed: updateState.isChecking
+                                ? null
+                                : () => updateNotifier.checkManually(),
+                          ),
+                          if (updateState.availableRelease != null &&
+                              !updateState.isDownloading &&
+                              updateState.verifiedApkPath == null)
+                            FilledButton.icon(
+                              icon: const Icon(Icons.download_rounded, size: 18),
+                              label: Text(
+                                'Download v${updateState.availableRelease!.versionName}',
+                              ),
+                              onPressed: () =>
+                                  updateNotifier.downloadAvailableRelease(),
+                            ),
+                          if (updateState.isDownloading)
+                            OutlinedButton(
+                              onPressed: updateNotifier.cancelDownload,
+                              child: const Text('Cancel'),
+                            ),
+                          if (updateState.verifiedApkPath != null)
+                            FilledButton.icon(
+                              icon: const Icon(Icons.verified_rounded, size: 18),
+                              label: const Text('Ready to install'),
+                              onPressed: () =>
+                                  updateNotifier.launchVerifiedInstall(),
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),

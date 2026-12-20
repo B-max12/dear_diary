@@ -33,6 +33,7 @@ import '../../providers/lookup_providers.dart';
 import '../../providers/media_providers.dart';
 import '../../widgets/voice_recorder_sheet.dart';
 import '../typewriter/services/typewriter_sound_service.dart';
+import '../typewriter/widgets/carriage_rail_assembly.dart';
 
 /// Writing nib options for the Jade Serenity caret-replacing pen.
 enum JadePenStyle {
@@ -109,8 +110,13 @@ class _SanctuaryEntryEditorScreenState
 
   final TypewriterSoundService _soundService = TypewriterSoundService();
   bool _soundEnabled = true;
+  bool _showRichTextBar = false;
 
-  // Jade Serenity caret-replacing pen state & animations
+  // Typewriter mechanical carriage & strike animations (synced to real caret X)
+  late final AnimationController _typewriterStrikeController;
+  late final AnimationController _typewriterReturnLedController;
+
+  // Storybook Quill & Jade Serenity caret-replacing pen + grapheme-aware reveal
   JadePenStyle _jadePenStyle = JadePenStyle.featherQuill;
   late final AnimationController _penStrokeController;
   late final AnimationController _penRestController;
@@ -122,6 +128,10 @@ class _SanctuaryEntryEditorScreenState
   String _prevBodyText = '';
   double _editorTextWidth = 300.0;
   Offset? _bodyPointerDownPos;
+  // Last committed grapheme run for Jade synchronized writing reveal
+  int _jadeRevealStart = 0;
+  int _jadeRevealEnd = 0;
+  bool _jadeRevealActive = false;
 
   // Persisted entry state
   String? _entryId;
@@ -162,6 +172,14 @@ class _SanctuaryEntryEditorScreenState
       vsync: this,
       duration: const Duration(milliseconds: 2200),
     )..repeat(reverse: true);
+    _typewriterStrikeController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 135),
+    );
+    _typewriterReturnLedController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
 
     _bodyController.addListener(_onBodyValueChanged);
     _bodyFocusNode.addListener(_onBodyFocusChanged);
@@ -200,6 +218,8 @@ class _SanctuaryEntryEditorScreenState
     _bodyScrollController.dispose();
     _penStrokeController.dispose();
     _penRestController.dispose();
+    _typewriterStrikeController.dispose();
+    _typewriterReturnLedController.dispose();
     _soundService.dispose();
     super.dispose();
   }
@@ -318,7 +338,11 @@ class _SanctuaryEntryEditorScreenState
   }
 
   void _onBodyScrolled() {
-    if (_resolvedThemeId() == SanctuaryThemeId.jadeSerenity && mounted) {
+    final t = _resolvedThemeId();
+    if ((t == SanctuaryThemeId.jadeSerenity ||
+            t == SanctuaryThemeId.storybook ||
+            t == SanctuaryThemeId.typewriter) &&
+        mounted) {
       setState(() {});
     }
   }
@@ -328,44 +352,42 @@ class _SanctuaryEntryEditorScreenState
     final themeId = _resolvedThemeId();
     if (current != _prevBodyText) {
       final delta = current.length - _prevBodyText.length;
+      final addedGraphemes =
+          current.characters.length - _prevBodyText.characters.length;
       final nowMs = DateTime.now().millisecondsSinceEpoch;
-      final dt = _lastKeystrokeMs == 0 ? 300 : (nowMs - _lastKeystrokeMs).clamp(35, 800);
+      final dt =
+          _lastKeystrokeMs == 0 ? 300 : (nowMs - _lastKeystrokeMs).clamp(35, 800);
       _lastKeystrokeMs = nowMs;
       _typingSpeedNorm = (1.0 - (dt - 35) / 765.0).clamp(0.0, 1.0);
+      final reducedMotion =
+          (mounted && MediaQuery.disableAnimationsOf(context)) ||
+              ref.read(appCustomizationsProvider).effectiveLiteMode;
 
-      // Subtle typewriter mechanical feedback when Typewriter theme is active
-      if (themeId == SanctuaryThemeId.typewriter && _soundEnabled) {
+      // Subtle typewriter mechanical carriage strike + sound/haptics
+      if (themeId == SanctuaryThemeId.typewriter) {
+        if (!reducedMotion) {
+          _typewriterStrikeController.forward(from: 0.0);
+        }
         if (delta > 0) {
           final sel = _bodyController.selection;
-          final idx = (sel.isValid && sel.baseOffset > 0 && sel.baseOffset <= current.length)
-              ? sel.baseOffset - 1
-              : current.length - 1;
+          final idx =
+              (sel.isValid && sel.baseOffset > 0 && sel.baseOffset <= current.length)
+                  ? sel.baseOffset - 1
+                  : current.length - 1;
           final ch = current[idx];
           if (ch == '\n') {
-            _soundService.playCarriageReturn();
+            if (!reducedMotion) {
+              _typewriterReturnLedController.forward(from: 0.0);
+            }
+            if (_soundEnabled) _soundService.playCarriageReturn();
           } else if (ch == ' ') {
-            _soundService.playSpace();
+            if (_soundEnabled) _soundService.playSpace();
           } else {
-            _soundService.playKeystroke();
+            if (_soundEnabled) _soundService.playKeystroke();
           }
         } else if (delta < 0) {
-          _soundService.playBackspace();
+          if (_soundEnabled) _soundService.playBackspace();
         }
-      }
-
-      // Jade Serenity pen stroke physics (respects reduced motion)
-      if (themeId == SanctuaryThemeId.jadeSerenity) {
-        final linesNow = '\n'.allMatches(current).length + 1;
-        final reducedMotion =
-            (mounted && MediaQuery.disableAnimationsOf(context)) ||
-                ref.read(appCustomizationsProvider).effectiveLiteMode;
-        if (!reducedMotion) {
-          _penStrokeController.duration = Duration(
-            milliseconds: linesNow != _prevLineCount ? 210 : (145 - (_typingSpeedNorm * 50).round()),
-          );
-          _penStrokeController.forward(from: 0.0);
-        }
-        _prevLineCount = linesNow;
         _penTypingActive = true;
         _penIdleTimer?.cancel();
         _penIdleTimer = Timer(const Duration(milliseconds: 700), () {
@@ -373,9 +395,236 @@ class _SanctuaryEntryEditorScreenState
         });
       }
 
+      // Storybook quill + Jade Serenity grapheme-aware synchronized writing reveal
+      if (themeId == SanctuaryThemeId.jadeSerenity ||
+          themeId == SanctuaryThemeId.storybook) {
+        final linesNow = '\n'.allMatches(current).length + 1;
+        final sel = _bodyController.selection;
+        // Animate by grapheme run without splitting combining marks / RTL ligatures;
+        // long pastes (> 12 graphemes) settle directly at final insertion point.
+        if (themeId == SanctuaryThemeId.jadeSerenity &&
+            !reducedMotion &&
+            addedGraphemes > 0 &&
+            addedGraphemes <= 12 &&
+            sel.isValid &&
+            sel.isCollapsed) {
+          final end = sel.baseOffset.clamp(0, current.length);
+          final beforeEnd = current.substring(0, end);
+          final tail = beforeEnd.characters.takeLast(addedGraphemes).toString();
+          _jadeRevealStart = (end - tail.length).clamp(0, end);
+          _jadeRevealEnd = end;
+          _jadeRevealActive = true;
+        } else {
+          _jadeRevealActive = false;
+        }
+
+        if (!reducedMotion) {
+          _penStrokeController.duration = Duration(
+            milliseconds: linesNow != _prevLineCount
+                ? 210
+                : (145 - (_typingSpeedNorm * 50).round()),
+          );
+          _penStrokeController.forward(from: 0.0);
+        }
+        _prevLineCount = linesNow;
+        _penTypingActive = true;
+        _penIdleTimer?.cancel();
+        _penIdleTimer = Timer(const Duration(milliseconds: 700), () {
+          if (mounted) {
+            setState(() {
+              _penTypingActive = false;
+              _jadeRevealActive = false;
+            });
+          }
+        });
+      }
+
       _prevBodyText = current;
       _markDirtyAndScheduleAutosave();
     }
+  }
+
+  /// Wraps the active selection (or inserts formatted markers at the caret)
+  /// without ever discarding focus or obscuring the attachment bar.
+  void _applyInlineFormat(String prefix, String suffix) {
+    final val = _bodyController.value;
+    final text = val.text;
+    final sel = val.selection.isValid
+        ? val.selection
+        : TextSelection.collapsed(offset: text.length);
+    final start = sel.start.clamp(0, text.length);
+    final end = sel.end.clamp(start, text.length);
+    final selected = text.substring(start, end);
+    final replacement = '$prefix$selected$suffix';
+    final nextText = text.replaceRange(start, end, replacement);
+    final nextCursor = selected.isEmpty
+        ? start + prefix.length
+        : start + replacement.length;
+    _bodyController.value = TextEditingValue(
+      text: nextText,
+      selection: TextSelection.collapsed(offset: nextCursor),
+    );
+    _ensureKeyboardOpen();
+    _markDirtyAndScheduleAutosave();
+  }
+
+  /// Inserts or toggles a line-start Markdown block marker (`# `, `• `, `1. `, `> `, `---`).
+  void _applyLineFormat(String marker, {bool standaloneBlock = false}) {
+    final val = _bodyController.value;
+    final text = val.text;
+    final offset = val.selection.isValid
+        ? val.selection.baseOffset.clamp(0, text.length)
+        : text.length;
+    if (standaloneBlock) {
+      final insertion = (offset > 0 && text[offset - 1] != '\n')
+          ? '\n$marker\n'
+          : '$marker\n';
+      final nextText = text.replaceRange(offset, offset, insertion);
+      _bodyController.value = TextEditingValue(
+        text: nextText,
+        selection: TextSelection.collapsed(offset: offset + insertion.length),
+      );
+      _ensureKeyboardOpen();
+      _markDirtyAndScheduleAutosave();
+      return;
+    }
+    final lineStart = offset == 0 ? 0 : (text.lastIndexOf('\n', offset - 1) + 1);
+    final lineText = text.substring(lineStart);
+    if (lineText.startsWith(marker)) {
+      final nextText = text.replaceRange(lineStart, lineStart + marker.length, '');
+      _bodyController.value = TextEditingValue(
+        text: nextText,
+        selection: TextSelection.collapsed(
+          offset: (offset - marker.length).clamp(lineStart, nextText.length),
+        ),
+      );
+    } else {
+      final nextText = text.replaceRange(lineStart, lineStart, marker);
+      _bodyController.value = TextEditingValue(
+        text: nextText,
+        selection: TextSelection.collapsed(offset: offset + marker.length),
+      );
+    }
+    _ensureKeyboardOpen();
+    _markDirtyAndScheduleAutosave();
+  }
+
+  Future<void> _openAllMoodsSheet(
+    List<Mood> moods,
+    SanctuaryThemeDefinition def,
+    SanctuaryColorTokens tokens,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: tokens.surface,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * 0.62,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'All Moods',
+                  style: TextStyle(
+                    fontFamily: def.headingFontFamily ?? 'serif',
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: tokens.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Tap a mood to select it, or tap again to clear.',
+                  style: TextStyle(fontSize: 12.5, color: tokens.textSecondary),
+                ),
+                const SizedBox(height: 14),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final m in moods)
+                          Builder(
+                            builder: (_) {
+                              final isSel = _selectedMoodId == m.id;
+                              return InkWell(
+                                key: ValueKey('all_moods_item_${m.id}'),
+                                borderRadius: BorderRadius.circular(16),
+                                onTap: () {
+                                  AppHaptics.selection();
+                                  setState(() {
+                                    _selectedMoodId = isSel ? null : m.id;
+                                  });
+                                  _markDirtyAndScheduleAutosave();
+                                  Navigator.of(ctx).pop();
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(16),
+                                    color: isSel
+                                        ? tokens.primaryAccent
+                                            .withValues(alpha: 0.18)
+                                        : tokens.surfaceSecondary,
+                                    border: Border.all(
+                                      color: isSel
+                                          ? tokens.primaryAccent
+                                          : tokens.border.withValues(alpha: 0.7),
+                                      width: isSel ? 1.5 : 1.0,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Image.asset(
+                                        def.assets.moodAssetFor(m.name),
+                                        width: 22,
+                                        height: 22,
+                                        errorBuilder: (_, __, ___) => Text(
+                                          m.icon,
+                                          style: const TextStyle(fontSize: 16),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        m.name,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: isSel
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                          color: isSel
+                                              ? tokens.primaryAccent
+                                              : tokens.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   void _markDirtyAndScheduleAutosave() {
@@ -942,8 +1191,10 @@ class _SanctuaryEntryEditorScreenState
     final bodyStyle = _bodyStyle(def, tokens);
     final textDir = _resolveTextDirection(context);
     final isJade = def.id == SanctuaryThemeId.jadeSerenity;
+    final isStorybook = def.id == SanctuaryThemeId.storybook;
+    final isTypewriter = def.id == SanctuaryThemeId.typewriter;
 
-    // Header bar styling per reference board
+    // Header bar styling matching each approved reference panel
     final Color topBarBg;
     final Color topBarFg;
     final Color saveBtnBg;
@@ -951,10 +1202,10 @@ class _SanctuaryEntryEditorScreenState
 
     switch (def.id) {
       case SanctuaryThemeId.storybook:
-        topBarBg = isNight ? const Color(0xFF1F1610) : const Color(0xFF2B2018);
+        topBarBg = isNight ? const Color(0xFF1F1C19) : const Color(0xFF2F2A26);
         topBarFg = const Color(0xFFFDF5E6);
-        saveBtnBg = const Color(0xFFF3D598);
-        saveBtnFg = const Color(0xFF2B1D12);
+        saveBtnBg = const Color(0xFFF4E2BE);
+        saveBtnFg = const Color(0xFF2B221A);
       case SanctuaryThemeId.typewriter:
         topBarBg = const Color(0xFF221D17);
         topBarFg = const Color(0xFFF4E8CF);
@@ -1235,7 +1486,45 @@ class _SanctuaryEntryEditorScreenState
                                             ),
                                           ),
                                           const Spacer(),
-                                          if (isJade)
+                                          // Compact Rich-Text Toggle ("Aa") exposing Classic's full formatting
+                                          // without obscuring the 5 shown attachment tools
+                                          InkWell(
+                                            key: const Key('editor_rich_text_toggle'),
+                                            borderRadius: BorderRadius.circular(12),
+                                            onTap: () {
+                                              AppHaptics.selection();
+                                              setState(() => _showRichTextBar = !_showRichTextBar);
+                                            },
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 4,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                borderRadius: BorderRadius.circular(12),
+                                                color: _showRichTextBar
+                                                    ? tokens.primaryAccent.withValues(alpha: 0.16)
+                                                    : Colors.transparent,
+                                                border: Border.all(
+                                                  color: _showRichTextBar
+                                                      ? tokens.primaryAccent
+                                                      : tokens.border.withValues(alpha: 0.55),
+                                                ),
+                                              ),
+                                              child: Text(
+                                                'Aa',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: _showRichTextBar
+                                                      ? tokens.primaryAccent
+                                                      : tokens.textPrimary,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          if (isJade) ...[
+                                            const SizedBox(width: 6),
                                             InkWell(
                                               key: const Key('jade_nib_toggle'),
                                               borderRadius:
@@ -1251,7 +1540,7 @@ class _SanctuaryEntryEditorScreenState
                                               child: Padding(
                                                 padding:
                                                     const EdgeInsets.symmetric(
-                                                  horizontal: 8,
+                                                  horizontal: 6,
                                                   vertical: 4,
                                                 ),
                                                 child: Row(
@@ -1265,7 +1554,7 @@ class _SanctuaryEntryEditorScreenState
                                                       size: 15,
                                                       color: tokens.primaryAccent,
                                                     ),
-                                                    const SizedBox(width: 4),
+                                                    const SizedBox(width: 3),
                                                     Text(
                                                       _jadePenStyle ==
                                                               JadePenStyle.featherQuill
@@ -1281,11 +1570,12 @@ class _SanctuaryEntryEditorScreenState
                                                 ),
                                               ),
                                             ),
+                                          ],
                                         ],
                                       ),
                                       const SizedBox(height: 8),
 
-                                      // Working Title Field (preserved intact)
+                                      // Working Title Field — transparent seamless warm paper (ZERO gray box!)
                                       TextField(
                                         key: const Key('sanctuary_title_input'),
                                         controller: _titleController,
@@ -1297,6 +1587,8 @@ class _SanctuaryEntryEditorScreenState
                                             _markDirtyAndScheduleAutosave(),
                                         style: _titleStyle(def, tokens),
                                         decoration: InputDecoration(
+                                          filled: false,
+                                          fillColor: Colors.transparent,
                                           hintText: 'Title',
                                           hintStyle: _titleStyle(def, tokens)
                                               .copyWith(
@@ -1304,6 +1596,8 @@ class _SanctuaryEntryEditorScreenState
                                                 .withValues(alpha: 0.55),
                                           ),
                                           border: InputBorder.none,
+                                          enabledBorder: InputBorder.none,
+                                          focusedBorder: InputBorder.none,
                                           isDense: true,
                                           contentPadding:
                                               const EdgeInsets.symmetric(
@@ -1398,11 +1692,79 @@ class _SanctuaryEntryEditorScreenState
                                             );
                                           }
 
+                                          Widget buildMoreMoodsChip() {
+                                            final customSelected = _selectedMoodId != null &&
+                                                _selectedMoodKey(moods) == null;
+                                            return InkWell(
+                                              key: const Key('editor_more_moods_button'),
+                                              borderRadius: BorderRadius.circular(14),
+                                              onTap: () => _openAllMoodsSheet(moods, def, tokens),
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: 6,
+                                                  vertical: 4,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  borderRadius: BorderRadius.circular(14),
+                                                  color: customSelected
+                                                      ? tokens.primaryAccent.withValues(alpha: 0.16)
+                                                      : Colors.transparent,
+                                                  border: Border.all(
+                                                    color: customSelected
+                                                        ? tokens.primaryAccent
+                                                        : Colors.transparent,
+                                                  ),
+                                                ),
+                                                child: Column(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Container(
+                                                      width: 28,
+                                                      height: 28,
+                                                      decoration: BoxDecoration(
+                                                        shape: BoxShape.circle,
+                                                        color: tokens.surfaceSecondary,
+                                                        border: Border.all(
+                                                          color: tokens.border.withValues(alpha: 0.7),
+                                                        ),
+                                                      ),
+                                                      child: Icon(
+                                                        Icons.add_rounded,
+                                                        size: 16,
+                                                        color: tokens.textPrimary,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      'More',
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontSize: 10,
+                                                        fontWeight: customSelected
+                                                            ? FontWeight.w700
+                                                            : FontWeight.w500,
+                                                        color: customSelected
+                                                            ? tokens.primaryAccent
+                                                            : tokens.textSecondary,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            );
+                                          }
+
                                           if (scale <= 1.25) {
                                             return Row(
                                               children: [
                                                 for (var idx = 0; idx < _fiveMoods.length; idx++)
                                                   Expanded(child: buildMoodChip(idx)),
+                                                if (moods.length > _fiveMoods.length)
+                                                  SizedBox(
+                                                    width: 44,
+                                                    child: buildMoreMoodsChip(),
+                                                  ),
                                               ],
                                             );
                                           }
@@ -1413,6 +1775,10 @@ class _SanctuaryEntryEditorScreenState
                                                 for (var idx = 0; idx < _fiveMoods.length; idx++) ...[
                                                   if (idx > 0) const SizedBox(width: 10),
                                                   buildMoodChip(idx),
+                                                ],
+                                                if (moods.length > _fiveMoods.length) ...[
+                                                  const SizedBox(width: 10),
+                                                  buildMoreMoodsChip(),
                                                 ],
                                               ],
                                             ),
@@ -1435,7 +1801,10 @@ class _SanctuaryEntryEditorScreenState
                                                 TextEditingValue>(
                                               valueListenable: _bodyController,
                                               builder: (context, val, _) {
-                                                final jadeCaret = isJade
+                                                final needsCaretMeasure = isJade ||
+                                                    isStorybook ||
+                                                    isTypewriter;
+                                                final measuredCaret = needsCaretMeasure
                                                     ? _measureJadeCaretOffset(
                                                         style: bodyStyle,
                                                         direction: textDir,
@@ -1445,13 +1814,36 @@ class _SanctuaryEntryEditorScreenState
                                                       )
                                                     : null;
                                                 final showJadePen = isJade &&
-                                                    jadeCaret != null &&
+                                                    measuredCaret != null &&
                                                     val.selection.isValid &&
                                                     val.selection.isCollapsed;
+                                                final showStorybookQuill = isStorybook &&
+                                                    measuredCaret != null &&
+                                                    val.selection.isValid &&
+                                                    val.selection.isCollapsed &&
+                                                    _bodyFocusNode.hasFocus;
+                                                final hideNativeCaret =
+                                                    showJadePen || showStorybookQuill;
 
                                                 return Stack(
                                                   clipBehavior: Clip.none,
                                                   children: [
+                                                    // Subtle continuous warm paper ruled lines behind body text
+                                                    if (isStorybook || isTypewriter)
+                                                      Positioned.fill(
+                                                        child: IgnorePointer(
+                                                          child: CustomPaint(
+                                                            painter: _SubtlePaperLinesPainter(
+                                                              lineHeight: (bodyStyle.fontSize ?? 15.5) *
+                                                                  (bodyStyle.height ?? 1.65),
+                                                              lineColor: tokens.border.withValues(
+                                                                alpha: isNight ? 0.14 : 0.24,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+
                                                     // Corner watermark BEHIND editable text matching reference board
                                                     // (Typewriter -> vintage typewriter, Jade -> lotus flower, Ethereal -> glass lotus)
                                                     if (_editorCornerWatermark(def) != null)
@@ -1530,13 +1922,16 @@ class _SanctuaryEntryEditorScreenState
                                                                 enableInteractiveSelection:
                                                                     true,
                                                                 showCursor:
-                                                                    !showJadePen,
+                                                                    !hideNativeCaret,
                                                                 cursorColor:
                                                                     tokens
                                                                         .primaryAccent,
                                                                 style: bodyStyle,
                                                                 decoration:
                                                                     InputDecoration(
+                                                                  filled: false,
+                                                                  fillColor:
+                                                                      Colors.transparent,
                                                                   hintText:
                                                                       'Dear Diary...\nWrite what\'s on your mind...',
                                                                   hintStyle:
@@ -1551,6 +1946,12 @@ class _SanctuaryEntryEditorScreenState
                                                                   border:
                                                                       InputBorder
                                                                           .none,
+                                                                  enabledBorder:
+                                                                      InputBorder
+                                                                          .none,
+                                                                  focusedBorder:
+                                                                      InputBorder
+                                                                          .none,
                                                                   isCollapsed:
                                                                       true,
                                                                   contentPadding:
@@ -1559,7 +1960,7 @@ class _SanctuaryEntryEditorScreenState
                                                                     4,
                                                                     4,
                                                                     4,
-                                                                    32,
+                                                                    48,
                                                                   ),
                                                                 ),
                                                               ),
@@ -1570,9 +1971,7 @@ class _SanctuaryEntryEditorScreenState
                                                                       _attachedMedia,
                                                                   tokens: tokens,
                                                                   isTypewriter:
-                                                                      def.id ==
-                                                                          SanctuaryThemeId
-                                                                              .typewriter,
+                                                                      isTypewriter,
                                                                   onRemove: (m) {
                                                                     setState(() {
                                                                       _attachedMedia
@@ -1589,8 +1988,9 @@ class _SanctuaryEntryEditorScreenState
                                                       ),
                                                     ),
 
-                                                    // Jade Serenity realistic caret-replacing pen overlay (IgnorePointer)
-                                                    if (showJadePen)
+                                                    // Jade Serenity grapheme-aware synchronized writing reveal + pen
+                                                    // AND Storybook Feather Quill overlay (both IgnorePointer, hide on selection)
+                                                    if (showJadePen || showStorybookQuill)
                                                       Positioned.fill(
                                                         child: IgnorePointer(
                                                           child: AnimatedBuilder(
@@ -1603,17 +2003,20 @@ class _SanctuaryEntryEditorScreenState
                                                             ),
                                                             builder: (_, __) {
                                                               return CustomPaint(
-                                                                key: const Key(
-                                                                  'jade_caret_pen',
+                                                                key: Key(
+                                                                  showJadePen
+                                                                      ? 'jade_caret_pen'
+                                                                      : 'storybook_quill_pen',
                                                                 ),
                                                                 painter:
                                                                     _JadeCaretPenPainter(
                                                                   nibOffset: Offset(
-                                                                    jadeCaret.dx + 4,
-                                                                    jadeCaret.dy + 4,
+                                                                    measuredCaret.dx + 4,
+                                                                    measuredCaret.dy + 4,
                                                                   ),
-                                                                  style:
-                                                                      _jadePenStyle,
+                                                                  style: showStorybookQuill
+                                                                      ? JadePenStyle.featherQuill
+                                                                      : _jadePenStyle,
                                                                   isRtl: textDir ==
                                                                       TextDirection
                                                                           .rtl,
@@ -1632,10 +2035,54 @@ class _SanctuaryEntryEditorScreenState
                                                                           _penTypingActive,
                                                                   speedNorm:
                                                                       _typingSpeedNorm,
-                                                                  accentColor:
-                                                                      tokens
-                                                                          .primaryAccent,
+                                                                  accentColor: showStorybookQuill
+                                                                      ? const Color(0xFFD4AF37)
+                                                                      : tokens.primaryAccent,
                                                                   isDark: isNight,
+                                                                  showInkSweep: showJadePen &&
+                                                                      !reducedMotion &&
+                                                                      _jadeRevealActive &&
+                                                                      _jadeRevealEnd > _jadeRevealStart,
+                                                                ),
+                                                              );
+                                                            },
+                                                          ),
+                                                        ),
+                                                      ),
+
+                                                    // Typewriter genuine mechanical carriage rail synced to REAL caret X
+                                                    // (ZERO drifting cursor; hidden/static in Lite or reduced motion)
+                                                    if (isTypewriter && !reducedMotion)
+                                                      Positioned(
+                                                        left: 0,
+                                                        right: 0,
+                                                        bottom: 0,
+                                                        height: 44,
+                                                        child: IgnorePointer(
+                                                          child: AnimatedBuilder(
+                                                            animation: Listenable.merge([
+                                                              _typewriterStrikeController,
+                                                              _typewriterReturnLedController,
+                                                            ]),
+                                                            builder: (_, __) {
+                                                              final caretX =
+                                                                  (measuredCaret?.dx ?? 24.0)
+                                                                      .clamp(12.0, _editorTextWidth);
+                                                              final strikeWave = math.sin(
+                                                                _typewriterStrikeController.value * math.pi,
+                                                              );
+                                                              return Opacity(
+                                                                opacity: 0.88,
+                                                                child: CarriageRailAssembly(
+                                                                  key: const Key('typewriter_carriage_rail'),
+                                                                  railY: 22,
+                                                                  cursorX: caretX,
+                                                                  strikeProgress: strikeWave,
+                                                                  lightIntensity: 0.72,
+                                                                  isTypingActive: _penTypingActive,
+                                                                  keyPulse: strikeWave,
+                                                                  isMarginWarning: caretX > _editorTextWidth - 28,
+                                                                  returnLedGlow: 1.0 - _typewriterReturnLedController.value,
                                                                 ),
                                                               );
                                                             },
@@ -1655,6 +2102,21 @@ class _SanctuaryEntryEditorScreenState
                               ),
                             ),
                 ),
+
+                // ── Optional Collapsible Rich-Text Formatting Bar (NEVER obscures 5 attachment tools) ──
+                if (_showRichTextBar)
+                  _RichTextFormatBar(
+                    tokens: tokens,
+                    onBold: () => _applyInlineFormat('**', '**'),
+                    onItalic: () => _applyInlineFormat('*', '*'),
+                    onUnderline: () => _applyInlineFormat('__', '__'),
+                    onStrike: () => _applyInlineFormat('~~', '~~'),
+                    onHeading: () => _applyLineFormat('# '),
+                    onBullet: () => _applyLineFormat('• '),
+                    onNumbered: () => _applyLineFormat('1. '),
+                    onQuote: () => _applyLineFormat('> '),
+                    onDivider: () => _applyLineFormat('---', standaloneBlock: true),
+                  ),
 
                 // ── Safe-bounded 5-Tool Bottom Bar (Exact Order, T4 overflow-proof) ──
                 _EditorBottomToolBar(
@@ -1994,6 +2456,7 @@ class _JadeCaretPenPainter extends CustomPainter {
     required this.speedNorm,
     required this.accentColor,
     required this.isDark,
+    this.showInkSweep = false,
   });
 
   final Offset nibOffset;
@@ -2005,6 +2468,7 @@ class _JadeCaretPenPainter extends CustomPainter {
   final double speedNorm;
   final Color accentColor;
   final bool isDark;
+  final bool showInkSweep;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2015,6 +2479,21 @@ class _JadeCaretPenPainter extends CustomPainter {
     final microX = isTyping ? (isRtl ? -1.8 : 1.8) * strokeWave : 0.0;
     final tilt = (isRtl ? -0.46 : 0.46) +
         (isTyping ? (isRtl ? 0.09 : -0.09) * strokeWave * (0.6 + 0.4 * speedNorm) : 0.03 * (restPhase - 0.5));
+
+    // Synchronized grapheme writing reveal shimmer right behind the Jade nib
+    if (showInkSweep) {
+      final trailDir = isRtl ? 1.0 : -1.0;
+      final sweepLen = 14.0 * strokeWave;
+      canvas.drawLine(
+        Offset(nibOffset.dx + trailDir * sweepLen, nibOffset.dy),
+        nibOffset,
+        Paint()
+          ..color = accentColor.withValues(alpha: 0.36 * strokeWave)
+          ..strokeWidth = 3.2
+          ..strokeCap = StrokeCap.round
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+      );
+    }
 
     canvas.save();
     canvas.translate(nibOffset.dx + microX, nibOffset.dy + liftY);
@@ -2115,5 +2594,100 @@ class _JadeCaretPenPainter extends CustomPainter {
       oldDelegate.isRtl != isRtl ||
       oldDelegate.strokeProgress != strokeProgress ||
       oldDelegate.restPhase != restPhase ||
-      oldDelegate.isTyping != isTyping;
+      oldDelegate.isTyping != isTyping ||
+      oldDelegate.showInkSweep != showInkSweep;
+}
+
+/// Subtle horizontal stationery ruled lines behind continuous warm paper.
+class _SubtlePaperLinesPainter extends CustomPainter {
+  const _SubtlePaperLinesPainter({
+    required this.lineHeight,
+    required this.lineColor,
+  });
+
+  final double lineHeight;
+  final Color lineColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (lineHeight <= 8) return;
+    final paint = Paint()
+      ..color = lineColor
+      ..strokeWidth = 0.8;
+    for (double y = lineHeight + 2; y < size.height - 8; y += lineHeight) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SubtlePaperLinesPainter oldDelegate) =>
+      oldDelegate.lineHeight != lineHeight ||
+      oldDelegate.lineColor != lineColor;
+}
+
+/// Compact collapsible rich-text toolbar exposing Classic's full formatting
+/// actions across all five Sanctuary themes without obscuring attachment tools.
+class _RichTextFormatBar extends StatelessWidget {
+  const _RichTextFormatBar({
+    required this.tokens,
+    required this.onBold,
+    required this.onItalic,
+    required this.onUnderline,
+    required this.onStrike,
+    required this.onHeading,
+    required this.onBullet,
+    required this.onNumbered,
+    required this.onQuote,
+    required this.onDivider,
+  });
+
+  final SanctuaryColorTokens tokens;
+  final VoidCallback onBold;
+  final VoidCallback onItalic;
+  final VoidCallback onUnderline;
+  final VoidCallback onStrike;
+  final VoidCallback onHeading;
+  final VoidCallback onBullet;
+  final VoidCallback onNumbered;
+  final VoidCallback onQuote;
+  final VoidCallback onDivider;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget fmtBtn(String key, IconData icon, String tooltip, VoidCallback onTap) {
+      return IconButton(
+        key: Key(key),
+        tooltip: tooltip,
+        visualDensity: VisualDensity.compact,
+        icon: Icon(icon, size: 19, color: tokens.textPrimary),
+        onPressed: onTap,
+      );
+    }
+
+    return Container(
+      key: const Key('editor_rich_text_bar'),
+      height: 40,
+      decoration: BoxDecoration(
+        color: tokens.surfaceSecondary,
+        border: Border(
+          top: BorderSide(color: tokens.border.withValues(alpha: 0.65)),
+        ),
+      ),
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        children: [
+          fmtBtn('fmt_bold', Icons.format_bold_rounded, 'Bold', onBold),
+          fmtBtn('fmt_italic', Icons.format_italic_rounded, 'Italic', onItalic),
+          fmtBtn('fmt_underline', Icons.format_underlined_rounded, 'Underline', onUnderline),
+          fmtBtn('fmt_strike', Icons.strikethrough_s_rounded, 'Strikethrough', onStrike),
+          fmtBtn('fmt_heading', Icons.title_rounded, 'Heading', onHeading),
+          fmtBtn('fmt_bullet', Icons.format_list_bulleted_rounded, 'Bullet list', onBullet),
+          fmtBtn('fmt_numbered', Icons.format_list_numbered_rounded, 'Numbered list', onNumbered),
+          fmtBtn('fmt_quote', Icons.format_quote_rounded, 'Quote', onQuote),
+          fmtBtn('fmt_divider', Icons.horizontal_rule_rounded, 'Divider', onDivider),
+        ],
+      ),
+    );
+  }
 }

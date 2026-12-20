@@ -36,6 +36,7 @@ class AppReleaseMetadata {
     required this.sizeBytes,
     required this.changelog,
     required this.signingCertSha256,
+    this.minAndroidSdk,
   });
 
   final String packageId;
@@ -46,6 +47,19 @@ class AppReleaseMetadata {
   final int sizeBytes;
   final String changelog;
   final String signingCertSha256;
+  final int? minAndroidSdk;
+
+  Map<String, dynamic> toJson() => {
+        'packageId': packageId,
+        'versionName': versionName,
+        'versionCode': versionCode,
+        'apkUrl': apkUrl,
+        'sha256': sha256Hex,
+        'sizeBytes': sizeBytes,
+        'changelog': changelog,
+        'signingCertSha256': signingCertSha256,
+        if (minAndroidSdk != null) 'minAndroidSdk': minAndroidSdk,
+      };
 
   factory AppReleaseMetadata.fromJson(Map<String, dynamic> json) {
     final pkg = (json['packageId'] as String? ?? '').trim();
@@ -59,6 +73,7 @@ class AppReleaseMetadata {
         .trim()
         .toLowerCase()
         .replaceAll(':', '');
+    final minSdk = (json['minAndroidSdk'] as num?)?.toInt();
 
     if (pkg != kExpectedAndroidPackageId) {
       throw FormatException(
@@ -89,6 +104,7 @@ class AppReleaseMetadata {
       sizeBytes: sizeBytes,
       changelog: changelog,
       signingCertSha256: cert,
+      minAndroidSdk: minSdk,
     );
   }
 
@@ -139,10 +155,15 @@ class AppUpdateService {
 
   bool get isWebsiteChannel => channel.toLowerCase() == 'website';
 
-  /// Validates the manifest URL and checks whether a newer trusted signed APK
-  /// is available for [currentVersionCode].
+  /// Validates the manifest URL and checks whether a newer, compatible,
+  /// trusted signed APK is available for [currentVersionCode].
+  ///
+  /// Fetches strictly public metadata with ZERO account token, journal data,
+  /// device identifier, or analytics headers.
   Future<UpdateCheckResult> checkForUpdates({
     required int currentVersionCode,
+    int? deviceAndroidSdk,
+    String? installedSigningCertSha256,
   }) async {
     if (!isWebsiteChannel) {
       return const UpdateCheckResult(
@@ -160,7 +181,9 @@ class AppUpdateService {
     }
 
     try {
-      final response = await _client.get(uri).timeout(const Duration(seconds: 15));
+      final response = await _client
+          .get(uri, headers: const {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 15));
       if (response.statusCode != 200) {
         return UpdateCheckResult(
           updateAvailable: false,
@@ -178,15 +201,30 @@ class AppUpdateService {
 
       final release = AppReleaseMetadata.fromJson(decoded);
 
-      // Verify signing certificate fingerprint if pinned for this channel
-      final normalizedExpected =
-          expectedSigningSha256.trim().toLowerCase().replaceAll(':', '');
-      if (normalizedExpected.isNotEmpty) {
-        if (release.signingCertSha256 != normalizedExpected) {
+      // Compatibility check: reject releases requiring a newer Android SDK
+      if (deviceAndroidSdk != null &&
+          release.minAndroidSdk != null &&
+          release.minAndroidSdk! > deviceAndroidSdk) {
+        return UpdateCheckResult(
+          updateAvailable: false,
+          error:
+              'Version ${release.versionName} requires Android API ${release.minAndroidSdk} (this device runs API $deviceAndroidSdk).',
+        );
+      }
+
+      // Verify signing certificate fingerprint against pinned key OR installed app cert
+      final pinned = expectedSigningSha256.trim().toLowerCase().replaceAll(':', '');
+      final installed = (installedSigningCertSha256 ?? '')
+          .trim()
+          .toLowerCase()
+          .replaceAll(':', '');
+      final requiredCert = pinned.isNotEmpty ? pinned : installed;
+      if (requiredCert.isNotEmpty) {
+        if (release.signingCertSha256 != requiredCert) {
           return const UpdateCheckResult(
             updateAvailable: false,
             error:
-                'Update rejected: signing certificate fingerprint does not match trusted Dear Diary key.',
+                'Update rejected: signing certificate fingerprint does not match installed Dear Diary signing identity.',
           );
         }
       }

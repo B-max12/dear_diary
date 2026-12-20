@@ -12,15 +12,26 @@ import 'package:dear_diary/core/theme/app_theme.dart';
 import 'package:dear_diary/core/theme_engine/sanctuary_theme_id.dart';
 import 'package:dear_diary/core/theme_engine/sanctuary_theme_provider.dart';
 import 'package:dear_diary/domain/entities/app_customizations.dart';
+import 'package:dear_diary/domain/entities/gratitude_note.dart';
+import 'package:dear_diary/domain/entities/study_buddy_session.dart';
+import 'package:dear_diary/presentation/providers/ai_providers.dart';
 import 'package:dear_diary/presentation/providers/calendar_providers.dart';
+import 'package:dear_diary/presentation/providers/chat_providers.dart';
 import 'package:dear_diary/presentation/providers/customization_providers.dart';
 import 'package:dear_diary/presentation/providers/diary_providers.dart';
+import 'package:dear_diary/presentation/providers/lookup_providers.dart';
 import 'package:dear_diary/presentation/screens/calendar/calendar_screen.dart';
+import 'package:dear_diary/presentation/screens/chat/chat_screen.dart';
 import 'package:dear_diary/presentation/screens/diary/sanctuary_entry_editor_screen.dart';
 import 'package:dear_diary/presentation/screens/diary/sanctuary_entry_reader_screen.dart';
 import 'package:dear_diary/presentation/screens/home/more_screen.dart';
 import 'package:dear_diary/presentation/screens/settings/my_world_studio_screen.dart';
 import 'package:dear_diary/presentation/screens/today/today_screen.dart';
+import 'package:dear_diary/presentation/widgets/bunbun_room_painter.dart';
+import 'package:dear_diary/presentation/widgets/gratitude_jar_painter.dart';
+import 'package:dear_diary/presentation/widgets/sanctuary_insights_overview.dart';
+import 'package:dear_diary/services/ai/core/ai_service.dart';
+import 'package:dear_diary/services/ai/providers/mock_provider.dart';
 
 import 'helpers/app_overrides.dart';
 
@@ -170,16 +181,59 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final o = AppTestOverrides(displayName: 'Aisha');
       addTearDown(o.dispose);
-      final container = ProviderContainer(overrides: o.overrides);
+      final container = ProviderContainer(
+        overrides: [
+          ...o.overrides,
+          primaryAIProviderProvider.overrideWith((ref) async => MockProvider()),
+          aiServiceProvider.overrideWith(
+            (ref) async => AIService(primary: MockProvider()),
+          ),
+          chatMessagesProvider.overrideWith((ref) => Stream.value(const [])),
+        ],
+      );
       addTearDown(container.dispose);
 
       // Seed deterministic synthetic entries on fixed dates (Nov 8, Nov 7, Nov 6 2026)
+      // plus 4 recent entries with moods within this week so Insights Mood Flow
+      // renders a real data-driven curve & highlights!
       final repo = container.read(diaryRepositoryProvider);
+      final lookupRepo = container.read(lookupRepositoryProvider);
+      await lookupRepo.ensureDefaultsFor('u-1');
+      final moods = await lookupRepo.getMoods();
+      final happyId = moods.isNotEmpty ? moods.first.id : null;
+      final calmId = moods.length > 1 ? moods[1].id : happyId;
+      final lovedId = moods.length > 2 ? moods[2].id : happyId;
+      final now = DateTime.now();
+      await repo.create(
+        entryDate: now.subtract(const Duration(days: 5)),
+        title: 'Early Morning Focus',
+        content: 'Quiet tea and clear writing before the city woke up.',
+        moodId: calmId,
+      );
+      await repo.create(
+        entryDate: now.subtract(const Duration(days: 3)),
+        title: 'Midweek Breakthrough',
+        content: 'Finished two hard chapters and took a long evening walk.',
+        moodId: happyId,
+      );
+      await repo.create(
+        entryDate: now.subtract(const Duration(days: 1)),
+        title: 'Grateful Evening',
+        content: 'Shared warm dinner and quiet conversation with family.',
+        moodId: calmId,
+      );
+      await repo.create(
+        entryDate: now,
+        title: 'Peaceful Sunday Reflections',
+        content: 'Feeling centered and ready for the week ahead.',
+        moodId: lovedId,
+      );
       final nov8 = await repo.create(
         entryDate: DateTime(2026, 11, 8, 9, 30),
         title: 'Autumn Tea by the Window',
         content:
             'Hello man. How are you? I am writing on a book.\nThe evening light settled warmly across the garden while the kettle hummed quietly.',
+        moodId: calmId,
       );
       await repo.create(
         entryDate: DateTime(2026, 11, 7, 19, 15),
@@ -246,8 +300,156 @@ void main() {
         await captureWidget(
           tester: tester,
           container: container,
+          child: const ChatScreen(),
+          fileName: '${t.slug}_safina',
+        );
+        await captureWidget(
+          tester: tester,
+          container: container,
+          child: Consumer(
+            builder: (ctx, ref, _) {
+              final def = ref.watch(activeSanctuaryThemeProvider);
+              final tokens = def.tokensFor(false);
+              return Scaffold(
+                backgroundColor: tokens.background,
+                body: const SafeArea(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.all(16),
+                    child: SanctuaryInsightsOverview(),
+                  ),
+                ),
+              );
+            },
+          ),
+          fileName: '${t.slug}_insights',
+        );
+        await captureWidget(
+          tester: tester,
+          container: container,
           child: const MoreScreen(),
           fileName: '${t.slug}_more',
+        );
+      }
+
+      // Derived v2 Screen Captures: Gratitude Jar 75% Vine & Leaf Crown across themes
+      final notes150 = List.generate(
+        150,
+        (i) => GratitudeNote(
+          id: 'jar_qa_$i',
+          userId: 'u-1',
+          jarId: 'jar_qa',
+          note: 'Blessing $i',
+          createdAt: DateTime(2026, 11, 8),
+          colorCode: const [
+            0xFFE5A93C,
+            0xFF6A8E7F,
+            0xFFEC4899,
+            0xFF3B82F6,
+            0xFF8B5CF6,
+          ][i % 5],
+        ),
+      );
+      for (final themeId in SanctuaryThemeId.values) {
+        customNotifier.setUiStyle(themeId.uiStyle);
+        await captureWidget(
+          tester: tester,
+          container: container,
+          child: Consumer(
+            builder: (ctx, ref, _) {
+              final def = ref.watch(activeSanctuaryThemeProvider);
+              final tokens = def.tokensFor(false);
+              return Scaffold(
+                backgroundColor:
+                    themeId.usesSanctuaryChrome ? tokens.background : const Color(0xFFFAF6EE),
+                appBar: AppBar(title: Text('Gratitude Jar 75% · ${themeId.name}')),
+                body: Center(
+                  child: CustomPaint(
+                    size: const Size(268, 372),
+                    painter: GratitudeJarPainter(
+                      notes: notes150,
+                      maxNotes: 200,
+                      isDark: false,
+                      sanctuaryId: themeId,
+                      engravedName: 'Awab',
+                      vineGrowthProgress: 1.0,
+                      accentOverride: tokens.primaryAccent,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+          fileName: 'derived_jar75_${themeId.name}',
+        );
+      }
+
+      // Derived v2 Screen Captures: BunBun Study Buddy theme rooms & poses
+      final bunbunCases = <({
+        String slug,
+        SanctuaryThemeId theme,
+        StudyBuddyState state,
+        bool highFive,
+        BunBunBreakActivity? breakAct,
+      })>[
+        (
+          slug: 'derived_bunbun_storybook_sleeping',
+          theme: SanctuaryThemeId.storybook,
+          state: StudyBuddyState.sleeping,
+          highFive: false,
+          breakAct: null,
+        ),
+        (
+          slug: 'derived_bunbun_typewriter_focus',
+          theme: SanctuaryThemeId.typewriter,
+          state: StudyBuddyState.running,
+          highFive: false,
+          breakAct: null,
+        ),
+        (
+          slug: 'derived_bunbun_ethereal_highfive',
+          theme: SanctuaryThemeId.etherealGlass,
+          state: StudyBuddyState.completed,
+          highFive: true,
+          breakAct: null,
+        ),
+        (
+          slug: 'derived_bunbun_jade_break',
+          theme: SanctuaryThemeId.jadeSerenity,
+          state: StudyBuddyState.breakTime,
+          highFive: false,
+          breakAct: BunBunBreakActivity.teaTime,
+        ),
+      ];
+      for (final bc in bunbunCases) {
+        await captureWidget(
+          tester: tester,
+          container: container,
+          child: Scaffold(
+            backgroundColor: const Color(0xFFF6F2E8),
+            appBar: AppBar(title: Text('BunBun · ${bc.theme.name}')),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: AspectRatio(
+                  aspectRatio: 1.05,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: CustomPaint(
+                      painter: BunBunRoomPainter(
+                        state: bc.state,
+                        sanctuaryId: bc.theme,
+                        isDark: false,
+                        showHighFivePaw: bc.highFive,
+                        breakActivity: bc.breakAct,
+                        reducedMotion: true,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          fileName: bc.slug,
         );
       }
 
@@ -349,6 +551,10 @@ void main() {
           }
         },
       );
+      // Clean unmount so Drift stream query timers settle cleanly before test end
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
     },
   );
 }

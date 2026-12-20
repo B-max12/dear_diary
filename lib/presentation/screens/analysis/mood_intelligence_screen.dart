@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/routing/navigation_extensions.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../core/utils/date_format.dart';
 import '../../../domain/entities/mood_intelligence.dart';
 import '../../providers/mood_intelligence_providers.dart';
@@ -12,6 +13,7 @@ import '../../widgets/app_loading.dart';
 import '../../widgets/emotional_weather_card.dart';
 import '../../widgets/mood_heatmap_grid.dart';
 import '../../widgets/mood_trigger_tile.dart';
+import '../../widgets/sanctuary_insights_overview.dart';
 
 /// Screen showcasing the Mood Intelligence & Mental Health Dashboard.
 class MoodIntelligenceScreen extends ConsumerWidget {
@@ -24,22 +26,40 @@ class MoodIntelligenceScreen extends ConsumerWidget {
     final triggersAsync = ref.watch(moodTriggersProvider);
     final weatherAsync = ref.watch(emotionalWeatherProvider);
     final selectedRange = ref.watch(heatmapRangeProvider);
+    final sanctuaryDef = ref.watch(activeSanctuaryThemeProvider);
+    final atmosphere = ref.watch(sanctuaryAtmosphereProvider);
+    final isNight = atmosphere.resolveIsNight(
+      Theme.of(context).brightness,
+      DateTime.now(),
+    );
+    final useSanctuary = sanctuaryDef.id.usesSanctuaryChrome;
+    final tokens = sanctuaryDef.tokensFor(isNight);
 
     return Scaffold(
+      backgroundColor: useSanctuary ? tokens.background : null,
       appBar: AppBar(
+        backgroundColor: useSanctuary ? tokens.surface : null,
+        foregroundColor: useSanctuary ? tokens.textPrimary : null,
         leading: const AppBackButton(),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Mood Intelligence',
-              style: TextStyle(fontFamily: 'serif', fontWeight: FontWeight.bold),
+              style: TextStyle(
+                fontFamily: useSanctuary
+                    ? (sanctuaryDef.headingFontFamily ?? 'serif')
+                    : 'serif',
+                fontWeight: FontWeight.bold,
+              ),
             ),
             Text(
               'Emotional trends & psychological weather',
               style: TextStyle(
                 fontSize: 11,
-                color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                color: useSanctuary
+                    ? tokens.textSecondary
+                    : (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
               ),
             ),
           ],
@@ -75,6 +95,12 @@ class MoodIntelligenceScreen extends ConsumerWidget {
             child: ListView(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               children: [
+                // 0. Theme-faithful Insights header, period pills, Mood Flow,
+                //    summary cards, and Your Highlights (v2 Insights spec).
+                const SanctuaryInsightsOverview(),
+
+                const SizedBox(height: 22),
+
                 // 1. Emotional Weather Report
                 weatherAsync.when(
                   data: (report) => EmotionalWeatherCard(

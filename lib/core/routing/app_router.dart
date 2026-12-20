@@ -145,6 +145,65 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) =>
             _fadePage(state: state, child: const MyWorldStudioScreen()),
       ),
+      // Full-screen Writing & Reading routes (OUTSIDE ShellRoute so no main
+      // global bottom dock ever stacks underneath the editor's 5-tool bar).
+      GoRoute(
+        path: RouteNames.diaryNew,
+        pageBuilder: (context, state) {
+          final dateParam = state.uri.queryParameters['date'];
+          final extra = state.extra is VoiceEntryExtra
+              ? state.extra as VoiceEntryExtra
+              : null;
+          final catParam = state.uri.queryParameters['category'];
+          final moodParam = state.uri.queryParameters['mood'];
+          final categoryId = AppUuid.isValid(catParam) ? catParam : extra?.categoryId;
+          final moodId = AppUuid.isValid(moodParam) ? moodParam : extra?.moodId;
+          final categoryHint = !AppUuid.isValid(catParam) ? (catParam ?? extra?.categoryNameHint) : extra?.categoryNameHint;
+          final moodHint = !AppUuid.isValid(moodParam) ? (moodParam ?? extra?.moodNameHint) : extra?.moodNameHint;
+
+          return _fadePage(
+            state: state,
+            child: _ThemedNewEntryHost(
+              initialDate:
+                  dateParam != null ? DateIso.parse(dateParam) : null,
+              initialCategoryId: categoryId,
+              initialCategoryNameHint: categoryHint,
+              initialMoodId: moodId,
+              initialMoodNameHint: moodHint,
+              initialTitle: extra?.title ?? state.uri.queryParameters['title'],
+              initialContent: extra?.content ?? state.uri.queryParameters['content'],
+              initialAudioPath: extra?.audioPath,
+            ),
+          );
+        },
+      ),
+      GoRoute(
+        path: RouteNames.diaryEntry,
+        pageBuilder: (context, state) => _fadePage(
+          state: state,
+          child: _ThemedEntryDetailHost(
+            entryId: state.pathParameters['id']!,
+            focusMediaId: state.uri.queryParameters['focusMedia'],
+            editMode: state.uri.queryParameters['mode'] == 'edit',
+          ),
+        ),
+      ),
+      GoRoute(
+        path: RouteNames.guidedTemplate,
+        pageBuilder: (context, state) {
+          final extra = state.extra is WritingTemplate
+              ? state.extra as WritingTemplate
+              : null;
+          final id = state.uri.queryParameters['id'];
+          final resolved = extra ??
+              (id != null ? WritingTemplate.byId(id) : null) ??
+              WritingTemplate.defaults.first;
+          return _fadePage(
+            state: state,
+            child: GuidedTemplateScreen(template: resolved),
+          );
+        },
+      ),
       // ── Main app shell ───────────────────────────────────────
       ShellRoute(
         builder: (context, state, child) => HomeShell(child: child),
@@ -154,51 +213,9 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((ref) {
               path: item.route,
               pageBuilder: (context, state) => _fadePage(
                 state: state,
-                child: _screenFor(item.route, item.label),
+                child: _screenFor(item.route, item.label, state: state),
               ),
             ),
-          // Diary sub-routes (inside the shell → sidebar/bottom nav kept).
-          GoRoute(
-            path: RouteNames.diaryNew,
-            pageBuilder: (context, state) {
-              final dateParam = state.uri.queryParameters['date'];
-              final extra = state.extra is VoiceEntryExtra
-                  ? state.extra as VoiceEntryExtra
-                  : null;
-              final catParam = state.uri.queryParameters['category'];
-              final moodParam = state.uri.queryParameters['mood'];
-              final categoryId = AppUuid.isValid(catParam) ? catParam : extra?.categoryId;
-              final moodId = AppUuid.isValid(moodParam) ? moodParam : extra?.moodId;
-              final categoryHint = !AppUuid.isValid(catParam) ? (catParam ?? extra?.categoryNameHint) : extra?.categoryNameHint;
-              final moodHint = !AppUuid.isValid(moodParam) ? (moodParam ?? extra?.moodNameHint) : extra?.moodNameHint;
-
-              return _fadePage(
-                state: state,
-                child: _ThemedNewEntryHost(
-                  initialDate:
-                      dateParam != null ? DateIso.parse(dateParam) : null,
-                  initialCategoryId: categoryId,
-                  initialCategoryNameHint: categoryHint,
-                  initialMoodId: moodId,
-                  initialMoodNameHint: moodHint,
-                  initialTitle: extra?.title ?? state.uri.queryParameters['title'],
-                  initialContent: extra?.content ?? state.uri.queryParameters['content'],
-                  initialAudioPath: extra?.audioPath,
-                ),
-              );
-            },
-          ),
-          GoRoute(
-            path: RouteNames.diaryEntry,
-            pageBuilder: (context, state) => _fadePage(
-              state: state,
-              child: _ThemedEntryDetailHost(
-                entryId: state.pathParameters['id']!,
-                focusMediaId: state.uri.queryParameters['focusMedia'],
-                editMode: state.uri.queryParameters['mode'] == 'edit',
-              ),
-            ),
-          ),
           GoRoute(
             path: RouteNames.categories,
             pageBuilder: (context, state) => _fadePage(
@@ -450,22 +467,6 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((ref) {
               child: const TemplatesScreen(),
             ),
           ),
-          GoRoute(
-            path: RouteNames.guidedTemplate,
-            pageBuilder: (context, state) {
-              final extra = state.extra is WritingTemplate
-                  ? state.extra as WritingTemplate
-                  : null;
-              final id = state.uri.queryParameters['id'];
-              final resolved = extra ??
-                  (id != null ? WritingTemplate.byId(id) : null) ??
-                  WritingTemplate.defaults.first;
-              return _fadePage(
-                state: state,
-                child: GuidedTemplateScreen(template: resolved),
-              );
-            },
-          ),
           // Google routes hidden from UI (kept for future use)
           // GoRoute(
           //   path: RouteNames.googleCalendarSync,
@@ -487,7 +488,7 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((ref) {
   );
 });
 
-Widget _screenFor(String route, String fallbackLabel) {
+Widget _screenFor(String route, String fallbackLabel, {GoRouterState? state}) {
   return switch (route) {
     RouteNames.today => const TodayScreen(),
     RouteNames.calendar => const CalendarScreen(),
@@ -501,7 +502,9 @@ Widget _screenFor(String route, String fallbackLabel) {
     RouteNames.letters => const LetterListScreen(),
     RouteNames.ai => const ChatScreen(),
     RouteNames.contacts => const ContactsScreen(),
-    RouteNames.reminders => const RemindersScreen(),
+    RouteNames.reminders => RemindersScreen(
+        initialShowStudyBuddy: state?.uri.queryParameters['tab'] == 'study',
+      ),
     RouteNames.bankVault => const BankVaultScreen(),
     RouteNames.featuresGuide => const FeaturesGuideScreen(),
     RouteNames.settings => const SettingsScreen(),

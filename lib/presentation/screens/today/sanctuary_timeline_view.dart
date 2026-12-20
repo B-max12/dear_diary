@@ -5,7 +5,9 @@ import 'package:go_router/go_router.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme_engine/sanctuary_theme_id.dart';
 import '../../../core/theme_engine/sanctuary_theme_provider.dart';
+import '../../../core/theme_engine/sanctuary_theme_tokens.dart';
 import '../../../core/utils/date_format.dart';
+import '../../../domain/entities/app_customizations.dart';
 import '../../../domain/entities/mood.dart';
 import '../../providers/customization_providers.dart';
 import '../../providers/diary_screen_providers.dart';
@@ -65,6 +67,29 @@ class _SanctuaryTimelineViewState extends ConsumerState<SanctuaryTimelineView> {
     }
   }
 
+  void _openHomeShortcut(HomeQuickShortcut sc) {
+    switch (sc) {
+      case HomeQuickShortcut.gratitudeJar:
+        context.push(RouteNames.gratitude);
+      case HomeQuickShortcut.timeCapsules:
+        context.push(RouteNames.timeCapsules);
+      case HomeQuickShortcut.aiInsights:
+        context.push(RouteNames.insightsHub);
+      case HomeQuickShortcut.visitedMap:
+        context.push(RouteNames.worldMap);
+      case HomeQuickShortcut.studyBuddy:
+        context.push('${RouteNames.reminders}?tab=study');
+      case HomeQuickShortcut.templates:
+        context.push(RouteNames.templates);
+      case HomeQuickShortcut.voiceJournal:
+        context.push(RouteNames.voiceJournal);
+      case HomeQuickShortcut.waxSeal:
+        context.push(RouteNames.waxSealWorkshop);
+      case HomeQuickShortcut.relaxSounds:
+        showRelaxSoundsSheet(context);
+    }
+  }
+
   String _plainSnippet(String raw) {
     final cleaned = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
     return cleaned;
@@ -112,8 +137,9 @@ class _SanctuaryTimelineViewState extends ConsumerState<SanctuaryTimelineView> {
               ),
             ),
 
-          // Main natural scrolling timeline
+          // Main natural scrolling timeline (PageStorageKey restores exact scroll position on return)
           CustomScrollView(
+            key: PageStorageKey<String>('sanctuary_timeline_scroll_${def.id.name}'),
             slivers: [
               // ── Illustrated Hero Header + Overlapping Greeting Card (single Stack so card never clips under header) ──
               SliverToBoxAdapter(
@@ -285,30 +311,60 @@ class _SanctuaryTimelineViewState extends ConsumerState<SanctuaryTimelineView> {
                     );
                   }
 
+                  final activeShortcuts = custom.homeShortcuts
+                      .map(HomeQuickShortcut.byId)
+                      .whereType<HomeQuickShortcut>()
+                      .take(HomeQuickShortcut.maxActive)
+                      .toList();
+
                   return SliverPadding(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
-                    sliver: SliverList.separated(
-                      itemCount: visible.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 12),
-                      itemBuilder: (context, index) {
-                        final entry = visible[index];
-                        final mood = moodById[entry.moodId];
-                        return SanctuaryChapterCard(
-                          def: def,
-                          isNight: isNight,
-                          entryId: entry.id,
-                          date: entry.entryDate,
-                          title: entry.title ?? 'Untitled Page',
-                          preview: _plainSnippet(entry.content),
-                          moodName: mood?.name,
-                          isFavorite: favoriteIds.contains(entry.id),
-                          showArtwork: showArt,
-                          onToggleFavorite: () => _toggleFavorite(entry.id),
-                          onTap: () => context.push(
-                            RouteNames.diaryEntryPath(entry.id),
+                    sliver: SliverToBoxAdapter(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (activeShortcuts.isNotEmpty) ...[
+                            _LeftTimelineShortcutRail(
+                              shortcuts: activeShortcuts,
+                              tokens: tokens,
+                              isNight: isNight,
+                              onTap: _openHomeShortcut,
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (var index = 0; index < visible.length; index++) ...[
+                                  if (index > 0) const SizedBox(height: 12),
+                                  Builder(
+                                    builder: (context) {
+                                      final entry = visible[index];
+                                      final mood = moodById[entry.moodId];
+                                      return SanctuaryChapterCard(
+                                        def: def,
+                                        isNight: isNight,
+                                        entryId: entry.id,
+                                        date: entry.entryDate,
+                                        title: entry.title ?? 'Untitled Page',
+                                        preview: _plainSnippet(entry.content),
+                                        moodName: mood?.name,
+                                        isFavorite: favoriteIds.contains(entry.id),
+                                        showArtwork: showArt,
+                                        onToggleFavorite: () => _toggleFavorite(entry.id),
+                                        onTap: () => context.push(
+                                          RouteNames.diaryEntryPath(entry.id),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
-                        );
-                      },
+                        ],
+                      ),
                     ),
                   );
                 },
@@ -408,6 +464,78 @@ class _QuickSanctuaryChip extends StatelessWidget {
       side: BorderSide(color: tokens.border),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       onPressed: onTap,
+    );
+  }
+}
+
+/// Compact left-side rail displaying the user's chosen & ordered 4 shortcuts
+/// on the left of Timeline without crowding or obscuring chapter cards.
+class _LeftTimelineShortcutRail extends StatelessWidget {
+  const _LeftTimelineShortcutRail({
+    required this.shortcuts,
+    required this.tokens,
+    required this.isNight,
+    required this.onTap,
+  });
+
+  final List<HomeQuickShortcut> shortcuts;
+  final SanctuaryColorTokens tokens;
+  final bool isNight;
+  final ValueChanged<HomeQuickShortcut> onTap;
+
+  IconData _iconFor(HomeQuickShortcut s) => switch (s) {
+        HomeQuickShortcut.gratitudeJar => Icons.volunteer_activism_outlined,
+        HomeQuickShortcut.timeCapsules => Icons.hourglass_bottom_rounded,
+        HomeQuickShortcut.aiInsights => Icons.insights_rounded,
+        HomeQuickShortcut.visitedMap => Icons.public_rounded,
+        HomeQuickShortcut.studyBuddy => Icons.cruelty_free_rounded,
+        HomeQuickShortcut.templates => Icons.auto_awesome_mosaic_outlined,
+        HomeQuickShortcut.voiceJournal => Icons.mic_none_rounded,
+        HomeQuickShortcut.waxSeal => Icons.workspace_premium_outlined,
+        HomeQuickShortcut.relaxSounds => Icons.music_note_rounded,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      key: const Key('timeline_left_shortcuts_rail'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < shortcuts.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          Tooltip(
+            message: shortcuts[i].label,
+            child: Semantics(
+              button: true,
+              label: shortcuts[i].label,
+              child: Material(
+                color: tokens.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(
+                    color: tokens.border.withValues(alpha: 0.8),
+                  ),
+                ),
+                elevation: isNight ? 0 : 1,
+                child: InkWell(
+                  key: ValueKey('timeline_shortcut_${shortcuts[i].id}'),
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => onTap(shortcuts[i]),
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Icon(
+                      _iconFor(shortcuts[i]),
+                      size: 20,
+                      color: tokens.primaryAccent,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

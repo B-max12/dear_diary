@@ -1,10 +1,14 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../domain/entities/reminder_item.dart';
 import '../../../services/reminders/reminder_service.dart';
+import '../../../services/study_buddy/study_buddy_controller.dart';
+import '../study_buddy/study_buddy_view.dart';
 
 class _SmartReminderConfig {
   const _SmartReminderConfig({
@@ -53,18 +57,21 @@ class _SmartReminderConfig {
       };
 }
 
-class RemindersScreen extends StatefulWidget {
-  const RemindersScreen({super.key});
+class RemindersScreen extends ConsumerStatefulWidget {
+  const RemindersScreen({super.key, this.initialShowStudyBuddy = false});
+
+  final bool initialShowStudyBuddy;
 
   @override
-  State<RemindersScreen> createState() => _RemindersScreenState();
+  ConsumerState<RemindersScreen> createState() => _RemindersScreenState();
 }
 
-class _RemindersScreenState extends State<RemindersScreen>
+class _RemindersScreenState extends ConsumerState<RemindersScreen>
     with SingleTickerProviderStateMixin {
   static const _smartPrefsKey = 'dear_diary_smart_reminders_v1';
 
   late final TabController _tabController;
+  late bool _showStudyBuddy;
   List<ReminderItem> _reminders = [];
   List<_SmartReminderConfig> _smartReminders = _defaultSmartReminders();
   bool _isLoading = true;
@@ -106,6 +113,7 @@ class _RemindersScreenState extends State<RemindersScreen>
   @override
   void initState() {
     super.initState();
+    _showStudyBuddy = widget.initialShowStudyBuddy;
     _tabController = TabController(length: 3, vsync: this);
     ReminderService.instance.init().then((_) {
       ReminderService.instance.requestPermissions().then((_) => _load());
@@ -677,120 +685,266 @@ class _RemindersScreenState extends State<RemindersScreen>
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final upcoming = _reminders.where((r) => !r.isCompleted).toList();
     final completed = _reminders.where((r) => r.isCompleted).toList();
+    final studySession = ref.watch(studyBuddyProvider);
+    final sanctuaryDef = ref.watch(activeSanctuaryThemeProvider);
+    final atmosphere = ref.watch(sanctuaryAtmosphereProvider);
+    final isNight = atmosphere.resolveIsNight(theme.brightness, DateTime.now());
+    final useSanctuary = sanctuaryDef.id.usesSanctuaryChrome;
+    final tokens = sanctuaryDef.tokensFor(isNight);
+    final accent = useSanctuary ? tokens.primaryAccent : theme.colorScheme.primary;
 
     return Scaffold(
+      backgroundColor: useSanctuary ? tokens.background : null,
       appBar: AppBar(
-        title: const Text('Reminders & Alerts'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.notifications_active_outlined),
-            tooltip: 'Test Phone Notification',
-            onPressed: () async {
-              await ReminderService.instance.requestPermissions();
-              await ReminderService.instance.addReminder(
-                title: 'Test Notification 🔔',
-                notes: 'Phone reminders and alerts are active!',
-                scheduledAt: DateTime.now(),
-              );
-              _load();
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Test notification sent to your notification bar!'),
-                    duration: Duration(seconds: 3),
-                  ),
-                );
-              }
-            },
-          ),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: [
-            const Tab(text: 'Smart Rituals'),
-            Tab(text: 'Upcoming (${upcoming.length})'),
-            Tab(text: 'Completed (${completed.length})'),
-          ],
+        backgroundColor: useSanctuary ? tokens.surface : null,
+        foregroundColor: useSanctuary ? tokens.textPrimary : null,
+        title: Text(
+          _showStudyBuddy ? 'Study Buddy' : 'Alarm & Reminders',
+          style: useSanctuary
+              ? TextStyle(
+                  fontFamily: sanctuaryDef.headingFontFamily ?? 'serif',
+                  fontWeight: FontWeight.w700,
+                )
+              : null,
         ),
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : TabBarView(
-              controller: _tabController,
-              children: [
-                _buildSmartRitualsTab(context),
-                Column(
-                  children: [
-                    if (!_notificationsEnabled)
-                      Container(
-                        margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: Colors.amber.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.amber.withValues(alpha: 0.5)),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.notifications_off_outlined, color: Colors.amber),
-                            const SizedBox(width: 12),
-                            const Expanded(
-                              child: Text(
-                                'Notifications are blocked on your device. Tap Allow to get alerts.',
-                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: () async {
-                                await ReminderService.instance.requestPermissions();
-                                _load();
-                              },
-                              child: const Text('Allow'),
-                            ),
-                          ],
+        actions: [
+          if (!_showStudyBuddy)
+            IconButton(
+              icon: const Icon(Icons.notifications_active_outlined),
+              tooltip: 'Test Phone Notification',
+              onPressed: () async {
+                await ReminderService.instance.requestPermissions();
+                await ReminderService.instance.addReminder(
+                  title: 'Test Notification 🔔',
+                  notes: 'Phone reminders and alerts are active!',
+                  scheduledAt: DateTime.now(),
+                );
+                _load();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                          'Test notification sent to your notification bar!'),
+                      duration: Duration(seconds: 3),
+                    ),
+                  );
+                }
+              },
+            ),
+        ],
+        bottom: PreferredSize(
+          preferredSize: Size.fromHeight(_showStudyBuddy ? 54 : 102),
+          child: Column(
+            children: [
+              // Alarm | Study Buddy top switcher matching BunBun reference Screen 1
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: (useSanctuary
+                            ? tokens.background
+                            : theme.colorScheme.surfaceContainerHighest)
+                        .withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: useSanctuary
+                          ? tokens.border
+                          : theme.dividerColor.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _ModePillButton(
+                          key: const Key('reminders_mode_alarm'),
+                          label: 'Alarm',
+                          icon: Icons.alarm_rounded,
+                          selected: !_showStudyBuddy,
+                          accent: accent,
+                          onTap: () => setState(() => _showStudyBuddy = false),
                         ),
                       ),
-                    Expanded(
-                      child: upcoming.isEmpty
-                          ? Center(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(Icons.alarm_off, size: 64, color: Theme.of(context).dividerColor),
-                                  const SizedBox(height: 12),
-                                  const Text('No upcoming reminders.'),
-                                  const SizedBox(height: 12),
-                                  OutlinedButton.icon(
-                                    onPressed: _showAddDialog,
-                                    icon: const Icon(Icons.add),
-                                    label: const Text('Add Reminder'),
-                                  ),
-                                ],
-                              ),
-                            )
-                          : ListView.builder(
-                              padding: const EdgeInsets.all(16),
-                              itemCount: upcoming.length,
-                              itemBuilder: (ctx, idx) => _buildCard(upcoming[idx]),
-                            ),
-                    ),
+                      Expanded(
+                        child: _ModePillButton(
+                          key: const Key('reminders_mode_study_buddy'),
+                          label: studySession.isActiveSession
+                              ? 'Study Buddy · ${studySession.formattedRemaining}'
+                              : 'Study Buddy',
+                          icon: Icons.auto_stories_rounded,
+                          selected: _showStudyBuddy,
+                          accent: accent,
+                          onTap: () => setState(() => _showStudyBuddy = true),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (!_showStudyBuddy)
+                TabBar(
+                  controller: _tabController,
+                  labelColor: accent,
+                  indicatorColor: accent,
+                  tabs: [
+                    const Tab(text: 'Smart Rituals'),
+                    Tab(text: 'Upcoming (${upcoming.length})'),
+                    Tab(text: 'Completed (${completed.length})'),
                   ],
                 ),
-                completed.isEmpty
-                    ? const Center(child: Text('No completed reminders yet.'))
-                    : ListView.builder(
-                        padding: const EdgeInsets.all(16),
-                        itemCount: completed.length,
-                        itemBuilder: (ctx, idx) => _buildCard(completed[idx]),
-                      ),
-              ],
+            ],
+          ),
+        ),
+      ),
+      body: _showStudyBuddy
+          ? const StudyBuddyView()
+          : (_isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _buildSmartRitualsTab(context),
+                    Column(
+                      children: [
+                        if (!_notificationsEnabled)
+                          Container(
+                            margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: Colors.amber.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                  color: Colors.amber.withValues(alpha: 0.5)),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.notifications_off_outlined,
+                                    color: Colors.amber),
+                                const SizedBox(width: 12),
+                                const Expanded(
+                                  child: Text(
+                                    'Notifications are blocked on your device. Tap Allow to get alerts.',
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () async {
+                                    await ReminderService.instance
+                                        .requestPermissions();
+                                    _load();
+                                  },
+                                  child: const Text('Allow'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        Expanded(
+                          child: upcoming.isEmpty
+                              ? Center(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(Icons.alarm_off,
+                                          size: 64,
+                                          color:
+                                              Theme.of(context).dividerColor),
+                                      const SizedBox(height: 12),
+                                      const Text('No upcoming reminders.'),
+                                      const SizedBox(height: 12),
+                                      OutlinedButton.icon(
+                                        onPressed: _showAddDialog,
+                                        icon: const Icon(Icons.add),
+                                        label: const Text('Add Reminder'),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : ListView.builder(
+                                  padding: const EdgeInsets.all(16),
+                                  itemCount: upcoming.length,
+                                  itemBuilder: (ctx, idx) =>
+                                      _buildCard(upcoming[idx]),
+                                ),
+                        ),
+                      ],
+                    ),
+                    completed.isEmpty
+                        ? const Center(
+                            child: Text('No completed reminders yet.'))
+                        : ListView.builder(
+                            padding: const EdgeInsets.all(16),
+                            itemCount: completed.length,
+                            itemBuilder: (ctx, idx) =>
+                                _buildCard(completed[idx]),
+                          ),
+                  ],
+                )),
+      floatingActionButton: _showStudyBuddy
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: _showAddDialog,
+              icon: const Icon(Icons.add_alarm),
+              label: const Text('Add Reminder'),
             ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showAddDialog,
-        icon: const Icon(Icons.add_alarm),
-        label: const Text('Add Reminder'),
+    );
+  }
+}
+
+class _ModePillButton extends StatelessWidget {
+  const _ModePillButton({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = selected
+        ? (accent.computeLuminance() > 0.55 ? Colors.black87 : Colors.white)
+        : Theme.of(context).colorScheme.onSurfaceVariant;
+    return Material(
+      color: selected ? accent : Colors.transparent,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 16, color: fg),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: fg,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

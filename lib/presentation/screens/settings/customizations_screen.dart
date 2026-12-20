@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/routing/navigation_extensions.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_gif_icons.dart';
 import '../../../core/theme_engine/sanctuary_theme_id.dart';
@@ -9,6 +10,7 @@ import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../domain/entities/app_customizations.dart';
 import '../../providers/customization_providers.dart';
 import '../../providers/theme_providers.dart';
+import '../../widgets/vintage_theme_selector.dart';
 
 /// StoryPad-inspired `Settings → General → Customizations` screen:
 /// Theme Mode, Color Seed, App Icon & App Name, Font Size/Family/Weight,
@@ -32,9 +34,18 @@ class CustomizationsScreen extends ConsumerWidget {
     final custom = ref.watch(appCustomizationsProvider);
     final notifier = ref.read(appCustomizationsProvider.notifier);
     final themeMode = ref.watch(themeModeProvider);
+    final sanctuaryDef = ref.watch(activeSanctuaryThemeProvider);
+    final atmosphere = ref.watch(sanctuaryAtmosphereProvider);
+    final isNight = atmosphere.resolveIsNight(theme.brightness, DateTime.now());
+    final useSanctuary = sanctuaryDef.id.usesSanctuaryChrome;
+    final tokens = sanctuaryDef.tokensFor(isNight);
 
     return Scaffold(
+      backgroundColor: useSanctuary ? tokens.background : null,
       appBar: AppBar(
+        backgroundColor: useSanctuary ? tokens.surface : null,
+        foregroundColor: useSanctuary ? tokens.textPrimary : null,
+        leading: const AppBackButton(fallbackRoute: RouteNames.settings),
         title: const Text('Customizations'),
         actions: [
           PopupMenuButton<String>(
@@ -103,6 +114,7 @@ class CustomizationsScreen extends ConsumerWidget {
             onTap: () => _pickAtmosphere(context, ref),
           ),
           ListTile(
+            key: const Key('consolidated_theme_mode_tile'),
             leading: themeMode == ThemeMode.system
                 ? Container(
                     width: 28,
@@ -149,6 +161,11 @@ class CustomizationsScreen extends ConsumerWidget {
                   ref.read(themeModeProvider.notifier).setThemeMode(s.first),
             ),
           ),
+          if (custom.uiStyle == AppUiStyle.classicDearDiary)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: VintageThemeSelector(),
+            ),
           ListTile(
             leading: CircleAvatar(
               radius: 14,
@@ -329,6 +346,7 @@ class CustomizationsScreen extends ConsumerWidget {
             onTap: () => _showListStyleSheet(context, custom, notifier),
           ),
           ListTile(
+            key: const Key('customizations_shortcuts_tile'),
             leading: const AnimatedGifIcon(
               AppGifIcons.appIcons,
               size: 28,
@@ -336,8 +354,8 @@ class CustomizationsScreen extends ConsumerWidget {
               padding: 2,
               fallbackIcon: Icons.bolt_rounded,
             ),
-            title: const Text('App Shortcuts'),
-            subtitle: Text('${custom.homeShortcuts.length} floating home shortcuts active'),
+            title: const Text('Home Shortcuts (Up to 4)'),
+            subtitle: Text('${custom.homeShortcuts.take(4).length} of 4 shortcuts shown on left of Timeline · Tap to choose & reorder'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _showShortcutsSheet(context, custom, notifier),
           ),
@@ -806,42 +824,117 @@ class CustomizationsScreen extends ConsumerWidget {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (ctx) => Consumer(
         builder: (ctx, ref, _) {
           final current = ref.watch(appCustomizationsProvider);
+          final activeList = current.homeShortcuts
+              .map(HomeQuickShortcut.byId)
+              .whereType<HomeQuickShortcut>()
+              .take(HomeQuickShortcut.maxActive)
+              .toList();
           return SafeArea(
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                  child: Text(
-                    'Home Floating Shortcuts',
-                    style: Theme.of(ctx).textTheme.titleLarge,
-                  ),
-                ),
-                for (final sc in HomeQuickShortcut.values)
-                  CheckboxListTile(
-                    secondary: AnimatedGifIcon(
-                      switch (sc) {
-                        HomeQuickShortcut.gratitudeJar => AppGifIcons.gratitudeJar,
-                        HomeQuickShortcut.timeCapsules => AppGifIcons.timeCapsule,
-                        HomeQuickShortcut.aiInsights => AppGifIcons.aiInsight,
-                        HomeQuickShortcut.visitedMap => AppGifIcons.location,
-                        HomeQuickShortcut.voiceJournal => AppGifIcons.musicNote,
-                        HomeQuickShortcut.waxSeal => AppGifIcons.waxSeal,
-                        HomeQuickShortcut.relaxSounds => AppGifIcons.musicBox,
-                      },
-                      size: 30,
-                      circular: true,
-                      padding: 2,
-                      fallbackColor: sc.accentColor,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(ctx).size.height * 0.78,
+              ),
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.only(bottom: 16),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+                    child: Text(
+                      'Home Timeline Shortcuts (Up to 4)',
+                      style: Theme.of(ctx).textTheme.titleLarge,
                     ),
-                    title: Text(sc.label),
-                    value: current.homeShortcuts.contains(sc.id),
-                    onChanged: (_) => notifier.toggleHomeShortcut(sc.id),
                   ),
-              ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                    child: Text(
+                      'Choose up to 4 shortcuts and reorder them for the left side of Timeline.',
+                      style: Theme.of(ctx).textTheme.bodySmall,
+                    ),
+                  ),
+                  if (activeList.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
+                      child: Text(
+                        'ACTIVE ORDER (${activeList.length}/4)',
+                        style: Theme.of(ctx).textTheme.labelSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: Theme.of(ctx).colorScheme.primary,
+                            ),
+                      ),
+                    ),
+                    for (var i = 0; i < activeList.length; i++)
+                      ListTile(
+                        dense: true,
+                        key: ValueKey('active_shortcut_order_${activeList[i].id}'),
+                        leading: CircleAvatar(
+                          radius: 14,
+                          backgroundColor:
+                              activeList[i].accentColor.withValues(alpha: 0.18),
+                          child: Text(
+                            '${i + 1}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: activeList[i].accentColor,
+                            ),
+                          ),
+                        ),
+                        title: Text(activeList[i].label),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              key: ValueKey('shortcut_up_${activeList[i].id}'),
+                              tooltip: 'Move up',
+                              icon: const Icon(Icons.arrow_upward_rounded, size: 18),
+                              onPressed: i == 0
+                                  ? null
+                                  : () => notifier.moveHomeShortcut(activeList[i].id, -1),
+                            ),
+                            IconButton(
+                              key: ValueKey('shortcut_down_${activeList[i].id}'),
+                              tooltip: 'Move down',
+                              icon: const Icon(Icons.arrow_downward_rounded, size: 18),
+                              onPressed: i == activeList.length - 1
+                                  ? null
+                                  : () => notifier.moveHomeShortcut(activeList[i].id, 1),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const Divider(),
+                  ],
+                  for (final sc in HomeQuickShortcut.values)
+                    CheckboxListTile(
+                      key: ValueKey('shortcut_toggle_${sc.id}'),
+                      secondary: AnimatedGifIcon(
+                        switch (sc) {
+                          HomeQuickShortcut.gratitudeJar => AppGifIcons.gratitudeJar,
+                          HomeQuickShortcut.timeCapsules => AppGifIcons.timeCapsule,
+                          HomeQuickShortcut.aiInsights => AppGifIcons.aiInsight,
+                          HomeQuickShortcut.visitedMap => AppGifIcons.location,
+                          HomeQuickShortcut.studyBuddy => AppGifIcons.reminder,
+                          HomeQuickShortcut.templates => AppGifIcons.diary,
+                          HomeQuickShortcut.voiceJournal => AppGifIcons.musicNote,
+                          HomeQuickShortcut.waxSeal => AppGifIcons.waxSeal,
+                          HomeQuickShortcut.relaxSounds => AppGifIcons.musicBox,
+                        },
+                        size: 30,
+                        circular: true,
+                        padding: 2,
+                        fallbackColor: sc.accentColor,
+                      ),
+                      title: Text(sc.label),
+                      value: current.homeShortcuts.contains(sc.id),
+                      onChanged: (_) => notifier.toggleHomeShortcut(sc.id),
+                    ),
+                ],
+              ),
             ),
           );
         },

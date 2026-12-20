@@ -90,8 +90,33 @@ class AppCustomizationsNotifier extends Notifier<AppCustomizations> {
     if (list.contains(id)) {
       list.remove(id);
     } else {
+      if (list.length >= HomeQuickShortcut.maxActive) {
+        list.removeLast();
+      }
       list.add(id);
     }
+    return _save(state.copyWith(homeShortcuts: list));
+  }
+
+  Future<void> reorderHomeShortcuts(int oldIndex, int newIndex) {
+    final list = List<String>.from(state.homeShortcuts);
+    if (oldIndex < 0 || oldIndex >= list.length) return Future.value();
+    var target = newIndex;
+    if (target > oldIndex) target -= 1;
+    target = target.clamp(0, list.length - 1);
+    final item = list.removeAt(oldIndex);
+    list.insert(target, item);
+    return _save(state.copyWith(homeShortcuts: list));
+  }
+
+  Future<void> moveHomeShortcut(String id, int delta) {
+    final list = List<String>.from(state.homeShortcuts);
+    final idx = list.indexOf(id);
+    if (idx < 0) return Future.value();
+    final next = (idx + delta).clamp(0, list.length - 1);
+    if (next == idx) return Future.value();
+    final item = list.removeAt(idx);
+    list.insert(next, item);
     return _save(state.copyWith(homeShortcuts: list));
   }
 
