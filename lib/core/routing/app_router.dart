@@ -493,6 +493,8 @@ Widget _screenFor(String route, String fallbackLabel, {GoRouterState? state}) {
     RouteNames.today => const TodayScreen(),
     RouteNames.calendar => const CalendarScreen(),
     RouteNames.diary => const DiaryListScreen(),
+    RouteNames.templates => const TemplatesScreen(),
+    RouteNames.categories => const CategoryManagerScreen(),
     RouteNames.photos => const PhotoAlbumScreen(),
     RouteNames.audio => const AudioLibraryScreen(),
     RouteNames.videos => const VideoLibraryScreen(),

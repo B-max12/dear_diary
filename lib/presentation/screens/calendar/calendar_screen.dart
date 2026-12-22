@@ -24,6 +24,7 @@ import '../../widgets/app_error.dart';
 import '../../widgets/app_loading.dart';
 import '../../widgets/calendar_day_cell.dart';
 import '../../widgets/day_details_panel.dart';
+import 'calendar_month_art.dart';
 
 /// Diary activity calendar (Section 05 & all 5 Sanctuary Calendar panels):
 ///
@@ -238,6 +239,10 @@ class _CalendarWithInlineStories extends ConsumerWidget {
           SliverToBoxAdapter(
             child: _SanctuaryTabBanner(
               def: def,
+              visibleMonth: month,
+              lite: ref.watch(
+                appCustomizationsProvider.select((value) => value.effectiveLiteMode),
+              ),
               isNight: isNight,
               title: 'Calendar',
               subtitle: def.calendarSubtitle,
@@ -686,6 +691,8 @@ class _CompactCalendarStoryCard extends StatelessWidget {
 
 class _SanctuaryTabBanner extends StatelessWidget {
   const _SanctuaryTabBanner({
+    required this.visibleMonth,
+    required this.lite,
     required this.def,
     required this.isNight,
     required this.title,
@@ -696,6 +703,8 @@ class _SanctuaryTabBanner extends StatelessWidget {
   final bool isNight;
   final String title;
   final String subtitle;
+  final DateTime visibleMonth;
+  final bool lite;
 
   @override
   Widget build(BuildContext context) {
@@ -707,10 +716,13 @@ class _SanctuaryTabBanner extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Image.asset(
-            def.assets.heroFor(isNight),
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => Container(color: tokens.deepAccent),
+          CalendarMonthArt(
+            themeId: def.id,
+            visibleMonth: visibleMonth,
+            night: isNight,
+            lite: lite,
+            fallbackAsset: def.assets.heroFor(isNight),
+            fallbackColor: tokens.deepAccent,
           ),
           DecoratedBox(
             decoration: BoxDecoration(

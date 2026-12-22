@@ -59,12 +59,17 @@ class StudyBuddySession {
     this.highFiveTapped = false,
     this.completionRecorded = false,
     this.breakActivity,
+    this.breakWallDeadlineEpochMs,
+    this.breakRemainingSeconds = 0,
+    this.breakExpired = false,
+    this.clockOriginId,
     this.alertScheduled = false,
     this.alertStatusNote,
     this.completedSessionsCount = 0,
   });
 
   static const int highFiveThresholdSeconds = 30 * 60; // 1800s -> strictly > 1800
+  static const int defaultBreakDurationSeconds = 5 * 60; // 5-minute break countdown
 
   final String? sessionId;
   final StudyBuddyState state;
@@ -78,6 +83,10 @@ class StudyBuddySession {
   final bool highFiveTapped;
   final bool completionRecorded;
   final BunBunBreakActivity? breakActivity;
+  final int? breakWallDeadlineEpochMs;
+  final int breakRemainingSeconds;
+  final bool breakExpired;
+  final String? clockOriginId;
   final bool alertScheduled;
   final String? alertStatusNote;
   final int completedSessionsCount;
@@ -110,6 +119,13 @@ class StudyBuddySession {
     return '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
   }
 
+  String get formattedBreakRemaining {
+    final s = breakRemainingSeconds.clamp(0, 3600);
+    final mins = s ~/ 60;
+    final secs = s % 60;
+    return '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+  }
+
   StudyBuddySession copyWith({
     String? sessionId,
     bool clearSessionId = false,
@@ -126,6 +142,11 @@ class StudyBuddySession {
     bool? completionRecorded,
     BunBunBreakActivity? breakActivity,
     bool clearBreakActivity = false,
+    int? breakWallDeadlineEpochMs,
+    bool clearBreakDeadline = false,
+    int? breakRemainingSeconds,
+    bool? breakExpired,
+    String? clockOriginId,
     bool? alertScheduled,
     String? alertStatusNote,
     bool clearAlertStatusNote = false,
@@ -152,6 +173,16 @@ class StudyBuddySession {
       breakActivity: clearBreakActivity
           ? null
           : (breakActivity ?? this.breakActivity),
+      breakWallDeadlineEpochMs: (clearBreakDeadline || clearBreakActivity)
+          ? null
+          : (breakWallDeadlineEpochMs ?? this.breakWallDeadlineEpochMs),
+      breakRemainingSeconds: (clearBreakDeadline || clearBreakActivity)
+          ? 0
+          : (breakRemainingSeconds ?? this.breakRemainingSeconds),
+      breakExpired: (clearBreakDeadline || clearBreakActivity)
+          ? false
+          : (breakExpired ?? this.breakExpired),
+      clockOriginId: clearDeadlines ? null : (clockOriginId ?? this.clockOriginId),
       alertScheduled: alertScheduled ?? this.alertScheduled,
       alertStatusNote: clearAlertStatusNote
           ? null
@@ -174,6 +205,10 @@ class StudyBuddySession {
         'highFiveTapped': highFiveTapped,
         'completionRecorded': completionRecorded,
         'breakActivity': breakActivity?.name,
+        'breakWallDeadlineEpochMs': breakWallDeadlineEpochMs,
+        'breakRemainingSeconds': breakRemainingSeconds,
+        'breakExpired': breakExpired,
+        'clockOriginId': clockOriginId,
         'alertScheduled': alertScheduled,
         'alertStatusNote': alertStatusNote,
         'completedSessionsCount': completedSessionsCount,
@@ -204,6 +239,12 @@ class StudyBuddySession {
       completionRecorded: (json['completionRecorded'] as bool?) ?? false,
       breakActivity:
           BunBunBreakActivity.fromName(json['breakActivity'] as String?),
+      breakWallDeadlineEpochMs:
+          (json['breakWallDeadlineEpochMs'] as num?)?.toInt(),
+      breakRemainingSeconds:
+          (json['breakRemainingSeconds'] as num?)?.toInt() ?? 0,
+      breakExpired: (json['breakExpired'] as bool?) ?? false,
+      clockOriginId: json['clockOriginId'] as String?,
       alertScheduled: (json['alertScheduled'] as bool?) ?? false,
       alertStatusNote: json['alertStatusNote'] as String?,
       completedSessionsCount:

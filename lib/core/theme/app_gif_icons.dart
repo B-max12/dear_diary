@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// Central registry for the animated GIF icons placed in `icons/`.
+import '../theme_engine/sanctuary_theme_id.dart';
+import '../theme_engine/sanctuary_visual_scope.dart';
+
+/// Central registry for the animated GIF icons placed in `icons/` and their
+/// theme-matched variants in `assets/themed_icons/{eg,js,mw,sb,tw}/`.
 abstract final class AppGifIcons {
   // Navigation & Categories
   static const String journalMemories = 'icons/journal-memories.gif';
@@ -89,6 +93,23 @@ abstract final class AppGifIcons {
   static const String typing = 'icons/typing.gif';
   static const String windChime = 'icons/winde-chime.gif';
 
+  /// Resolves a base `icons/<file>.gif` path to the active Sanctuary UI's
+  /// matching color-graded icon directory, falling back to `icons/` on Classic.
+  static String resolveForTheme(String assetPath, SanctuaryThemeId themeId) {
+    if (themeId == SanctuaryThemeId.classic) return assetPath;
+    if (!assetPath.startsWith('icons/')) return assetPath;
+    final folder = switch (themeId) {
+      SanctuaryThemeId.etherealGlass => 'assets/themed_icons/eg',
+      SanctuaryThemeId.jadeSerenity => 'assets/themed_icons/js',
+      SanctuaryThemeId.myWorld => 'assets/themed_icons/mw',
+      SanctuaryThemeId.storybook => 'assets/themed_icons/sb',
+      SanctuaryThemeId.typewriter => 'assets/themed_icons/tw',
+      SanctuaryThemeId.classic => 'icons',
+    };
+    final filename = assetPath.substring('icons/'.length);
+    return '$folder/$filename';
+  }
+
   static String? forRoute(String route) => switch (route) {
         '/today' => diary,
         '/diary' => diary,
@@ -156,6 +177,7 @@ class AnimatedGifIcon extends StatelessWidget {
     this.circular = false,
     this.padding = 2.0,
     this.backgroundColor = Colors.white,
+    this.themeId,
   });
 
   final String? assetPath;
@@ -165,6 +187,7 @@ class AnimatedGifIcon extends StatelessWidget {
   final bool circular;
   final double padding;
   final Color backgroundColor;
+  final SanctuaryThemeId? themeId;
 
   @override
   Widget build(BuildContext context) {
@@ -173,17 +196,39 @@ class AnimatedGifIcon extends StatelessWidget {
       return Icon(fallbackIcon, size: size, color: fallbackColor);
     }
 
+    final resolvedTheme =
+        SanctuaryVisualScope.resolveThemeId(context, override: themeId);
+    final themedPath = AppGifIcons.resolveForTheme(path, resolvedTheme);
+    final hasThemedVariant = themedPath != path;
+
     final inner = Container(
       width: size,
       height: size,
       color: backgroundColor,
       padding: EdgeInsets.all(padding),
       child: Image.asset(
-        path,
+        themedPath,
         fit: BoxFit.contain,
         gaplessPlayback: true,
-        errorBuilder: (_, __, ___) =>
-            Icon(fallbackIcon, size: size - padding * 2, color: fallbackColor),
+        errorBuilder: (_, __, ___) {
+          if (hasThemedVariant) {
+            return Image.asset(
+              path,
+              fit: BoxFit.contain,
+              gaplessPlayback: true,
+              errorBuilder: (_, __, ___) => Icon(
+                fallbackIcon,
+                size: size - padding * 2,
+                color: fallbackColor,
+              ),
+            );
+          }
+          return Icon(
+            fallbackIcon,
+            size: size - padding * 2,
+            color: fallbackColor,
+          );
+        },
       ),
     );
 

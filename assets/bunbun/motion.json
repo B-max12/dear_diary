@@ -1,0 +1,370 @@
+{
+  "version": 1,
+  "stage": [
+    432,
+    864
+  ],
+  "fps": 30,
+  "ids": [
+    "meadow_cushion",
+    "jade_cushion",
+    "lilac_cushion",
+    "amber_cushion",
+    "high",
+    "meadow_music",
+    "jade_music",
+    "lilac_music",
+    "amber_music",
+    "face",
+    "jade_torso",
+    "lilac_torso",
+    "amber_torso",
+    "page9",
+    "page8",
+    "page10",
+    "meadow_torso",
+    "page7",
+    "page11",
+    "page6",
+    "page12",
+    "tea",
+    "ear",
+    "page5",
+    "page13",
+    "page4",
+    "page14",
+    "meadow_phone",
+    "jade_phone",
+    "lilac_phone",
+    "amber_phone",
+    "meadow_book",
+    "jade_book",
+    "lilac_book",
+    "amber_book",
+    "page3",
+    "page15",
+    "meadow_cap",
+    "page2",
+    "page16",
+    "meadow_read",
+    "jade_read",
+    "lilac_read",
+    "amber_read",
+    "meadow_pen",
+    "jade_pen",
+    "lilac_pen",
+    "amber_pen",
+    "jadeHat",
+    "prize",
+    "page1",
+    "page17",
+    "arm",
+    "meadow_duvet",
+    "jade_duvet",
+    "lilac_duvet",
+    "amber_duvet",
+    "page0",
+    "page18",
+    "lilac_beret",
+    "amber_beret",
+    "specs",
+    "paw",
+    "pom",
+    "foot",
+    "joy",
+    "eye",
+    "ooo",
+    "smile",
+    "laugh",
+    "closed"
+  ],
+  "recordBytes": 14,
+  "linearUnit": 10000,
+  "translationUnit": 128,
+  "themeFiles": {
+    "meadow": {
+      "file": "meadow.bin",
+      "bytes": 596917,
+      "clips": {
+        "sleep": {
+          "offset": 0,
+          "count": 120,
+          "loopAt": 18
+        },
+        "wake": {
+          "offset": 18600,
+          "count": 138,
+          "loopAt": 48
+        },
+        "choose": {
+          "offset": 45506,
+          "count": 380,
+          "loopAt": 20
+        },
+        "desk": {
+          "offset": 110692,
+          "count": 380,
+          "loopAt": 20
+        },
+        "high": {
+          "offset": 186434,
+          "count": 114,
+          "loopAt": 24
+        },
+        "high_hit": {
+          "offset": 208892,
+          "count": 38,
+          "loopAt": -1
+        },
+        "yay": {
+          "offset": 216378,
+          "count": 195,
+          "loopAt": 105
+        },
+        "tea": {
+          "offset": 254793,
+          "count": 380,
+          "loopAt": 20
+        },
+        "reels": {
+          "offset": 345613,
+          "count": 380,
+          "loopAt": 20
+        },
+        "nap": {
+          "offset": 436433,
+          "count": 120,
+          "loopAt": 18
+        },
+        "read": {
+          "offset": 456713,
+          "count": 380,
+          "loopAt": 20
+        },
+        "tunes": {
+          "offset": 552853,
+          "count": 108,
+          "loopAt": 18
+        },
+        "rest": {
+          "offset": 575641,
+          "count": 108,
+          "loopAt": 18
+        }
+      }
+    },
+    "jade": {
+      "file": "jade.bin",
+      "bytes": 557143,
+      "clips": {
+        "sleep": {
+          "offset": 0,
+          "count": 120,
+          "loopAt": 18
+        },
+        "wake": {
+          "offset": 16920,
+          "count": 138,
+          "loopAt": 48
+        },
+        "choose": {
+          "offset": 41894,
+          "count": 380,
+          "loopAt": 20
+        },
+        "desk": {
+          "offset": 101760,
+          "count": 380,
+          "loopAt": 20
+        },
+        "high": {
+          "offset": 172182,
+          "count": 114,
+          "loopAt": 24
+        },
+        "high_hit": {
+          "offset": 193044,
+          "count": 38,
+          "loopAt": -1
+        },
+        "yay": {
+          "offset": 199998,
+          "count": 195,
+          "loopAt": 105
+        },
+        "tea": {
+          "offset": 235683,
+          "count": 380,
+          "loopAt": 20
+        },
+        "reels": {
+          "offset": 321183,
+          "count": 380,
+          "loopAt": 20
+        },
+        "nap": {
+          "offset": 406683,
+          "count": 120,
+          "loopAt": 18
+        },
+        "read": {
+          "offset": 425283,
+          "count": 380,
+          "loopAt": 20
+        },
+        "tunes": {
+          "offset": 516103,
+          "count": 108,
+          "loopAt": 18
+        },
+        "rest": {
+          "offset": 537379,
+          "count": 108,
+          "loopAt": 18
+        }
+      }
+    },
+    "lilac": {
+      "file": "lilac.bin",
+      "bytes": 557143,
+      "clips": {
+        "sleep": {
+          "offset": 0,
+          "count": 120,
+          "loopAt": 18
+        },
+        "wake": {
+          "offset": 16920,
+          "count": 138,
+          "loopAt": 48
+        },
+        "choose": {
+          "offset": 41894,
+          "count": 380,
+          "loopAt": 20
+        },
+        "desk": {
+          "offset": 101760,
+          "count": 380,
+          "loopAt": 20
+        },
+        "high": {
+          "offset": 172182,
+          "count": 114,
+          "loopAt": 24
+        },
+        "high_hit": {
+          "offset": 193044,
+          "count": 38,
+          "loopAt": -1
+        },
+        "yay": {
+          "offset": 199998,
+          "count": 195,
+          "loopAt": 105
+        },
+        "tea": {
+          "offset": 235683,
+          "count": 380,
+          "loopAt": 20
+        },
+        "reels": {
+          "offset": 321183,
+          "count": 380,
+          "loopAt": 20
+        },
+        "nap": {
+          "offset": 406683,
+          "count": 120,
+          "loopAt": 18
+        },
+        "read": {
+          "offset": 425283,
+          "count": 380,
+          "loopAt": 20
+        },
+        "tunes": {
+          "offset": 516103,
+          "count": 108,
+          "loopAt": 18
+        },
+        "rest": {
+          "offset": 537379,
+          "count": 108,
+          "loopAt": 18
+        }
+      }
+    },
+    "amber": {
+      "file": "amber.bin",
+      "bytes": 557143,
+      "clips": {
+        "sleep": {
+          "offset": 0,
+          "count": 120,
+          "loopAt": 18
+        },
+        "wake": {
+          "offset": 16920,
+          "count": 138,
+          "loopAt": 48
+        },
+        "choose": {
+          "offset": 41894,
+          "count": 380,
+          "loopAt": 20
+        },
+        "desk": {
+          "offset": 101760,
+          "count": 380,
+          "loopAt": 20
+        },
+        "high": {
+          "offset": 172182,
+          "count": 114,
+          "loopAt": 24
+        },
+        "high_hit": {
+          "offset": 193044,
+          "count": 38,
+          "loopAt": -1
+        },
+        "yay": {
+          "offset": 199998,
+          "count": 195,
+          "loopAt": 105
+        },
+        "tea": {
+          "offset": 235683,
+          "count": 380,
+          "loopAt": 20
+        },
+        "reels": {
+          "offset": 321183,
+          "count": 380,
+          "loopAt": 20
+        },
+        "nap": {
+          "offset": 406683,
+          "count": 120,
+          "loopAt": 18
+        },
+        "read": {
+          "offset": 425283,
+          "count": 380,
+          "loopAt": 20
+        },
+        "tunes": {
+          "offset": 516103,
+          "count": 108,
+          "loopAt": 18
+        },
+        "rest": {
+          "offset": 537379,
+          "count": 108,
+          "loopAt": 18
+        }
+      }
+    }
+  }
+}

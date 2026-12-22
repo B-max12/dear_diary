@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_gif_icons.dart';
+import '../../../core/theme_engine/sanctuary_theme_id.dart';
 import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../core/utils/date_format.dart';
 import '../../../domain/entities/app_customizations.dart';
@@ -16,12 +17,14 @@ import '../../../domain/entities/mood.dart';
 import '../../providers/customization_providers.dart';
 import '../../providers/diary_providers.dart';
 import '../../providers/diary_screen_providers.dart';
+import '../../providers/gratitude_providers.dart';
 import '../../providers/lookup_providers.dart';
 import '../../providers/memory_providers.dart';
 import '../../providers/session_provider.dart';
 import '../../providers/streak_providers.dart';
 import '../../widgets/app_error.dart';
 import '../../widgets/app_loading.dart';
+import '../../widgets/bunbun_theme_icon.dart';
 import '../../widgets/entry_card.dart';
 import '../../widgets/floating_music_pill.dart';
 import '../../widgets/on_this_day_card.dart';
@@ -579,6 +582,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                 bottom: 16,
                 child: _HomeSideQuickButtons(
                   shortcuts: activeShortcuts,
+                  gratitudeJarIconAsset:
+                      ref.watch(resolvedGratitudeJarPaletteProvider).iconAssetPath,
                   onTapShortcut: (shortcut) {
                     switch (shortcut) {
                       case HomeQuickShortcut.gratitudeJar:
@@ -615,10 +620,12 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 class _HomeSideQuickButtons extends StatelessWidget {
   const _HomeSideQuickButtons({
     required this.shortcuts,
+    required this.gratitudeJarIconAsset,
     required this.onTapShortcut,
   });
 
   final List<HomeQuickShortcut> shortcuts;
+  final String gratitudeJarIconAsset;
   final ValueChanged<HomeQuickShortcut> onTapShortcut;
 
   String _gifForShortcut(HomeQuickShortcut s) => switch (s) {
@@ -653,6 +660,12 @@ class _HomeSideQuickButtons extends StatelessWidget {
               _MiniRoundSideButton(
                 tooltip: shortcuts[i].label,
                 assetPath: _gifForShortcut(shortcuts[i]),
+                staticPngAssetPath: switch (shortcuts[i]) {
+                  HomeQuickShortcut.gratitudeJar => gratitudeJarIconAsset,
+                  HomeQuickShortcut.studyBuddy =>
+                    BunBunThemeIcon.assetFor(SanctuaryThemeId.classic),
+                  _ => null,
+                },
                 iconColor: shortcuts[i] == HomeQuickShortcut.aiInsights
                     ? theme.colorScheme.primary
                     : shortcuts[i].accentColor,
@@ -673,11 +686,13 @@ class _MiniRoundSideButton extends StatefulWidget {
     required this.assetPath,
     required this.borderColor,
     required this.onTap,
+    this.staticPngAssetPath,
     this.iconColor,
   });
 
   final String tooltip;
   final String assetPath;
+  final String? staticPngAssetPath;
   final Color? iconColor;
   final Color borderColor;
   final VoidCallback onTap;
@@ -745,13 +760,28 @@ class _MiniRoundSideButtonState extends State<_MiniRoundSideButton>
                 widget.onTap();
               },
               child: Center(
-                child: AnimatedGifIcon(
-                  widget.assetPath,
-                  size: 34,
-                  circular: true,
-                  padding: 3,
-                  fallbackColor: widget.iconColor,
-                ),
+                child: widget.staticPngAssetPath != null
+                    ? Image.asset(
+                        widget.staticPngAssetPath!,
+                        width: 32,
+                        height: 32,
+                        fit: BoxFit.contain,
+                        semanticLabel: widget.tooltip,
+                        errorBuilder: (_, __, ___) => AnimatedGifIcon(
+                          widget.assetPath,
+                          size: 34,
+                          circular: true,
+                          padding: 3,
+                          fallbackColor: widget.iconColor,
+                        ),
+                      )
+                    : AnimatedGifIcon(
+                        widget.assetPath,
+                        size: 34,
+                        circular: true,
+                        padding: 3,
+                        fallbackColor: widget.iconColor,
+                      ),
               ),
             ),
           ),

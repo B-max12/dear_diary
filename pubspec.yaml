@@ -96,6 +96,7 @@ flutter:
   shaders:
     - shaders/typewriter_paper.frag
   assets:
+    - assets/home_docks/
     - assets/images/
     - assets/sounds/
     - assets/papers/
@@ -132,3 +133,28 @@ flutter:
     - assets/themes/shared/icons/
     - assets/themes/shared/moods/
     - assets/themes/shared/textures/
+    - assets/gratitude_jar/
+    - assets/bunbun/
+    - assets/bunbun/icons/
+    - assets/themed_icons/eg/
+    - assets/themed_icons/js/
+    - assets/themed_icons/mw/
+    - assets/themed_icons/sb/
+    - assets/themed_icons/tw/
+    - assets/themed_moods/eg/
+    - assets/themed_moods/js/
+    - assets/themed_moods/mw/
+    - assets/themed_moods/sb/
+    - assets/themed_moods/tw/
+  fonts:
+    - family: JarHand
+      fonts:
+        - asset: assets/gratitude_jar/Caveat-Regular.ttf
+    - family: JarBook
+      fonts:
+        - asset: assets/gratitude_jar/CormorantGaramond-Bold.ttf
+          weight: 700
+    - family: BunNunito
+      fonts:
+        - asset: assets/bunbun/Nunito-Bold.ttf
+          weight: 700

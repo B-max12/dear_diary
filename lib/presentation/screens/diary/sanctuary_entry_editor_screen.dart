@@ -3,7 +3,9 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderEditable;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -23,7 +25,10 @@ import '../../../domain/entities/diary_entry_patch.dart';
 import '../../../domain/entities/diary_media.dart';
 import '../../../domain/entities/entry_block.dart';
 import '../../../domain/entities/mood.dart';
+import '../../../services/location/footstep_service.dart';
+import '../../../services/maps/google_maps_places_service.dart';
 import '../../../services/security/app_lock_service.dart';
+import '../../../services/security/stamp_service.dart';
 import '../../controllers/voice_recorder_controller.dart';
 import '../../providers/customization_providers.dart';
 import '../../providers/diary_providers.dart';
@@ -31,9 +36,19 @@ import '../../providers/diary_screen_providers.dart';
 import '../../providers/embedding_providers.dart';
 import '../../providers/lookup_providers.dart';
 import '../../providers/media_providers.dart';
+import '../../widgets/sanctuary_rich_text_bar.dart';
+import '../../widgets/storypad_emoji_icon.dart';
 import '../../widgets/voice_recorder_sheet.dart';
+import '../../widgets/wax_seal_stamp_badge.dart';
+import '../../widgets/writing_templates_sheet.dart';
+import '../map/footsteps_map_screen.dart';
+import '../typewriter/models/lamp_settings.dart';
 import '../typewriter/services/typewriter_sound_service.dart';
+import '../typewriter/theme/typewriter_theme.dart';
+import '../typewriter/utils/typewriter_layout.dart';
 import '../typewriter/widgets/carriage_rail_assembly.dart';
+import '../typewriter/widgets/curved_paper_canvas.dart';
+import '../typewriter/widgets/lighting_control_deck.dart';
 
 /// Writing nib options for the Jade Serenity caret-replacing pen.
 enum JadePenStyle {
@@ -94,23 +109,36 @@ class SanctuaryEntryEditorScreen extends ConsumerStatefulWidget {
 class _SanctuaryEntryEditorScreenState
     extends ConsumerState<SanctuaryEntryEditorScreen>
     with TickerProviderStateMixin {
-  static const List<({String key, String label})> _fiveMoods = [
-    (key: 'happy', label: 'Happy'),
-    (key: 'calm', label: 'Calm'),
-    (key: 'sad', label: 'Sad'),
-    (key: 'tired', label: 'Tired'),
-    (key: 'loved', label: 'Loved'),
-  ];
-
   late final TextEditingController _titleController;
-  late final TextEditingController _bodyController;
+  late final StyledDiaryTextController _bodyController;
   late final FocusNode _titleFocusNode;
   late final FocusNode _bodyFocusNode;
   final ScrollController _bodyScrollController = ScrollController();
 
+  // The body and its full-size pen overlay share this Stack's coordinate space.
+  final _jadeViewportKey = GlobalKey(debugLabel: 'jade writing viewport');
+  RenderEditable? _jadeEditable;
+  bool _jadeBindingPending = false;
+  static const _compareJadeCaret = bool.fromEnvironment('JADE_SHOW_CARET');
+
   final TypewriterSoundService _soundService = TypewriterSoundService();
   bool _soundEnabled = true;
-  bool _showRichTextBar = false;
+  bool _showRichTextBar = true;
+  bool _richTextInitialized = false;
+  TextAlign _bodyTextAlign = TextAlign.start;
+  bool _isStamped = false;
+  StampData? _stampData;
+  FootstepLocation? _pinnedLocation;
+
+  // Typewriter curved-platen lamp & daylight animations (from dear/ kit)
+  LampSettings _lampSettings = const LampSettings(
+    lightLevel: LampLightLevel.med,
+    spreadDegrees: 142.0,
+    reachPercent: 128.0,
+    isDaylightMode: false,
+  );
+  late final AnimationController _typewriterDaylightController;
+  FragmentProgram? _typewriterPaperShader;
 
   // Typewriter mechanical carriage & strike animations (synced to real caret X)
   late final AnimationController _typewriterStrikeController;
@@ -159,7 +187,7 @@ class _SanctuaryEntryEditorScreenState
         : null;
 
     _titleController = TextEditingController(text: widget.initialTitle ?? '');
-    _bodyController = TextEditingController(text: widget.initialContent ?? '');
+    _bodyController = StyledDiaryTextController(text: widget.initialContent ?? '');
     _prevBodyText = _bodyController.text;
     _titleFocusNode = FocusNode();
     _bodyFocusNode = FocusNode();
@@ -180,11 +208,17 @@ class _SanctuaryEntryEditorScreenState
       vsync: this,
       duration: const Duration(milliseconds: 650),
     );
+    _typewriterDaylightController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 360),
+      value: _lampSettings.isDaylightMode ? 1.0 : 0.0,
+    );
 
     _bodyController.addListener(_onBodyValueChanged);
     _bodyFocusNode.addListener(_onBodyFocusChanged);
     _bodyScrollController.addListener(_onBodyScrolled);
     _soundService.initialize();
+    unawaited(_loadTypewriterPaperShader());
 
     if (widget.entryId != null) {
       _loadExistingEntry(widget.entryId!);
@@ -220,8 +254,33 @@ class _SanctuaryEntryEditorScreenState
     _penRestController.dispose();
     _typewriterStrikeController.dispose();
     _typewriterReturnLedController.dispose();
+    _typewriterDaylightController.dispose();
     _soundService.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadTypewriterPaperShader() async {
+    try {
+      final program =
+          await FragmentProgram.fromAsset('shaders/typewriter_paper.frag');
+      if (mounted) {
+        setState(() => _typewriterPaperShader = program);
+      }
+    } catch (_) {
+      // Headless widget tests gracefully use CurvedPaperPainter's Canvas fallback.
+    }
+  }
+
+  void _toggleTypewriterDaylight() {
+    final nextDaylight = !_lampSettings.isDaylightMode;
+    setState(() {
+      _lampSettings = _lampSettings.copyWith(isDaylightMode: nextDaylight);
+    });
+    _typewriterDaylightController.animateTo(
+      nextDaylight ? 1.0 : 0.0,
+      duration: const Duration(milliseconds: 360),
+      curve: Curves.easeInOutCubic,
+    );
   }
 
   Future<void> _resolveHintsIfNeeded() async {
@@ -286,9 +345,13 @@ class _SanctuaryEntryEditorScreenState
         }
       }
 
+      final isStamped = await StampService.instance.isEntryStamped(entry.id);
+      final stampData = isStamped ? await StampService.instance.getEntryStamp(entry.id) : null;
+      final pinned = await FootstepService.instance.getFootstepForEntry(entry.id);
+
       if (!mounted) return;
       _titleController.text = entry.title ?? '';
-      _bodyController.text = entry.content;
+      _bodyController.resetHistoryWith(entry.content);
       _prevBodyText = entry.content;
       _prevLineCount = '\n'.allMatches(entry.content).length + 1;
       setState(() {
@@ -296,6 +359,9 @@ class _SanctuaryEntryEditorScreenState
         _entryDate = entry.entryDate;
         _selectedMoodId = entry.moodId;
         _selectedCategoryId = entry.categoryId;
+        _isStamped = isStamped;
+        _stampData = stampData;
+        _pinnedLocation = pinned;
         _attachedMedia
           ..clear()
           ..addAll(loadedMedia);
@@ -339,10 +405,7 @@ class _SanctuaryEntryEditorScreenState
 
   void _onBodyScrolled() {
     final t = _resolvedThemeId();
-    if ((t == SanctuaryThemeId.jadeSerenity ||
-            t == SanctuaryThemeId.storybook ||
-            t == SanctuaryThemeId.typewriter) &&
-        mounted) {
+    if (t == SanctuaryThemeId.typewriter && mounted) {
       setState(() {});
     }
   }
@@ -444,71 +507,6 @@ class _SanctuaryEntryEditorScreenState
     }
   }
 
-  /// Wraps the active selection (or inserts formatted markers at the caret)
-  /// without ever discarding focus or obscuring the attachment bar.
-  void _applyInlineFormat(String prefix, String suffix) {
-    final val = _bodyController.value;
-    final text = val.text;
-    final sel = val.selection.isValid
-        ? val.selection
-        : TextSelection.collapsed(offset: text.length);
-    final start = sel.start.clamp(0, text.length);
-    final end = sel.end.clamp(start, text.length);
-    final selected = text.substring(start, end);
-    final replacement = '$prefix$selected$suffix';
-    final nextText = text.replaceRange(start, end, replacement);
-    final nextCursor = selected.isEmpty
-        ? start + prefix.length
-        : start + replacement.length;
-    _bodyController.value = TextEditingValue(
-      text: nextText,
-      selection: TextSelection.collapsed(offset: nextCursor),
-    );
-    _ensureKeyboardOpen();
-    _markDirtyAndScheduleAutosave();
-  }
-
-  /// Inserts or toggles a line-start Markdown block marker (`# `, `• `, `1. `, `> `, `---`).
-  void _applyLineFormat(String marker, {bool standaloneBlock = false}) {
-    final val = _bodyController.value;
-    final text = val.text;
-    final offset = val.selection.isValid
-        ? val.selection.baseOffset.clamp(0, text.length)
-        : text.length;
-    if (standaloneBlock) {
-      final insertion = (offset > 0 && text[offset - 1] != '\n')
-          ? '\n$marker\n'
-          : '$marker\n';
-      final nextText = text.replaceRange(offset, offset, insertion);
-      _bodyController.value = TextEditingValue(
-        text: nextText,
-        selection: TextSelection.collapsed(offset: offset + insertion.length),
-      );
-      _ensureKeyboardOpen();
-      _markDirtyAndScheduleAutosave();
-      return;
-    }
-    final lineStart = offset == 0 ? 0 : (text.lastIndexOf('\n', offset - 1) + 1);
-    final lineText = text.substring(lineStart);
-    if (lineText.startsWith(marker)) {
-      final nextText = text.replaceRange(lineStart, lineStart + marker.length, '');
-      _bodyController.value = TextEditingValue(
-        text: nextText,
-        selection: TextSelection.collapsed(
-          offset: (offset - marker.length).clamp(lineStart, nextText.length),
-        ),
-      );
-    } else {
-      final nextText = text.replaceRange(lineStart, lineStart, marker);
-      _bodyController.value = TextEditingValue(
-        text: nextText,
-        selection: TextSelection.collapsed(offset: offset + marker.length),
-      );
-    }
-    _ensureKeyboardOpen();
-    _markDirtyAndScheduleAutosave();
-  }
-
   Future<void> _openAllMoodsSheet(
     List<Mood> moods,
     SanctuaryThemeDefinition def,
@@ -587,16 +585,12 @@ class _SanctuaryEntryEditorScreenState
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Image.asset(
-                                        def.assets.moodAssetFor(m.name),
-                                        width: 22,
-                                        height: 22,
-                                        errorBuilder: (_, __, ___) => Text(
-                                          m.icon,
-                                          style: const TextStyle(fontSize: 16),
-                                        ),
+                                      AnimatedStoryPadEmoji(
+                                        emoji: m.icon,
+                                        size: 24,
+                                        themeId: def.id,
                                       ),
-                                      const SizedBox(width: 6),
+                                      const SizedBox(width: 8),
                                       Text(
                                         m.name,
                                         style: TextStyle(
@@ -846,6 +840,212 @@ class _SanctuaryEntryEditorScreenState
     } catch (_) {}
   }
 
+  Future<void> _pickAudioFile() async {
+    try {
+      final picked = await AppLockService.runWithPickerBypass(
+        () => FilePicker.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: const ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'flac'],
+        ),
+      );
+      if (picked.isEmpty || !mounted) return;
+      final path = picked.single.path;
+      if (path != null && path.isNotEmpty) {
+        await _attachAudioFromPath(path);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _pickVideo() async {
+    try {
+      final picked = await AppLockService.runWithPickerBypass(
+        () => ImagePicker().pickVideo(
+          source: ImageSource.gallery,
+          maxDuration: const Duration(minutes: 10),
+        ),
+      );
+      final path = picked?.path;
+      if (path == null || !mounted) return;
+      final id = await _persistEntry(showFeedback: false, popAfter: false);
+      if (id == null || !mounted) return;
+      final ext = path.split('.').last.toLowerCase();
+      final media = await ref.read(mediaRepositoryProvider).createVideo(
+            entryId: id,
+            sourcePath: path,
+            fileExtension: ext,
+            mimeType: 'video/$ext',
+          );
+      if (!mounted) return;
+      setState(() => _attachedMedia.add(media));
+      await _persistEntry(showFeedback: false, popAfter: false);
+    } catch (_) {}
+  }
+
+  Future<void> _pickDocument() async {
+    try {
+      final picked = await AppLockService.runWithPickerBypass(
+        () => FilePicker.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: const [
+            'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'md', 'zip',
+          ],
+        ),
+      );
+      if (picked.isEmpty || !mounted) return;
+      final file = picked.single;
+      final path = file.path;
+      if (path == null || path.isEmpty) return;
+      final id = await _persistEntry(showFeedback: false, popAfter: false);
+      if (id == null || !mounted) return;
+      final ext = (file.extension ?? path.split('.').last).toLowerCase();
+      final media = await ref.read(mediaRepositoryProvider).createDocument(
+            entryId: id,
+            sourcePath: path,
+            fileName: file.name.isNotEmpty
+                ? file.name
+                : path.split(Platform.pathSeparator).last,
+            fileExtension: ext,
+            mimeType: 'application/octet-stream',
+          );
+      if (!mounted) return;
+      setState(() => _attachedMedia.add(media));
+      await _persistEntry(showFeedback: false, popAfter: false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Attached document "${file.name}".'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _pickAndInsertTemplate() async {
+    final tpl = await showWritingTemplatesSheet(context);
+    if (tpl == null || !mounted) return;
+    if (_titleController.text.trim().isEmpty) {
+      _titleController.text =
+          tpl.defaultEntryTitle.isNotEmpty ? tpl.defaultEntryTitle : tpl.title;
+    }
+    final existing = _bodyController.text;
+    final next = existing.trim().isEmpty
+        ? tpl.bodyPrompt
+        : '$existing\n\n${tpl.bodyPrompt}';
+    _bodyController.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+    _markDirtyAndScheduleAutosave();
+  }
+
+  Future<void> _confirmStampEntry() async {
+    if (_isStamped) return;
+    if (_bodyController.text.trim().isEmpty && _titleController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Write your memories first before placing a wax seal.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Seal & Stamp this Entry?'),
+        content: const Text(
+          'Once stamped with the wax seal, this entry becomes permanently preserved and read-only.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton.icon(
+            icon: const Icon(Icons.shield_rounded),
+            label: const Text('Place Wax Seal & Lock'),
+            onPressed: () => Navigator.pop(ctx, true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final id = await _persistEntry(showFeedback: false, popAfter: false);
+    if (id == null || !mounted) return;
+    await StampService.instance.stampEntry(id);
+    final stampData = await StampService.instance.getEntryStamp(id);
+    if (mounted) {
+      setState(() {
+        _isStamped = true;
+        _stampData = stampData;
+      });
+    }
+  }
+
+  Future<void> _pinLocation() async {
+    final id = await _persistEntry(showFeedback: false, popAfter: false);
+    if (id == null || !mounted) return;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetCtx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.my_location_rounded),
+              title: const Text('Use Current GPS Location'),
+              onTap: () => Navigator.of(sheetCtx).pop('gps'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.map_outlined),
+              title: const Text('Pick on Map'),
+              onTap: () => Navigator.of(sheetCtx).pop('map'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    LocationPickResult? result;
+    if (choice == 'gps') {
+      final gps =
+          await GoogleMapsPlacesService().getCurrentLocationWithAddress();
+      if (gps != null) {
+        result = LocationPickResult(
+          latitude: gps.position.latitude,
+          longitude: gps.position.longitude,
+          placeName: gps.place.address ?? gps.place.displayName,
+        );
+      }
+    } else {
+      result = await Navigator.push<LocationPickResult>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const FootstepsMapScreen(isPicker: true),
+        ),
+      );
+    }
+    if (result != null && mounted) {
+      final raw = _bodyController.text.trim();
+      final snippet = raw.length > 80 ? '${raw.substring(0, 80)}...' : raw;
+      final footstep = FootstepLocation(
+        entryId: id,
+        placeName: result.placeName,
+        latitude: result.latitude,
+        longitude: result.longitude,
+        entryDate: _entryDate,
+        entryTitle: _titleController.text.trim().isNotEmpty
+            ? _titleController.text.trim()
+            : 'Diary Entry',
+        snippet: snippet,
+      );
+      await FootstepService.instance.saveFootstep(footstep);
+      setState(() => _pinnedLocation = footstep);
+    }
+  }
+
   Future<void> _openCategoryAndTemplateSheet(
     List<Category> categories,
     SanctuaryThemeDefinition def,
@@ -1053,24 +1253,6 @@ class _SanctuaryEntryEditorScreenState
     return Directionality.of(context);
   }
 
-  Mood? _matchMoodForKey(List<Mood> moods, String key) {
-    for (final m in moods) {
-      if (m.name.toLowerCase().contains(key)) return m;
-    }
-    return null;
-  }
-
-  String? _selectedMoodKey(List<Mood> moods) {
-    if (_selectedMoodId == null) return null;
-    final found = moods.where((m) => m.id == _selectedMoodId).firstOrNull;
-    if (found == null) return null;
-    final lower = found.name.toLowerCase();
-    for (final item in _fiveMoods) {
-      if (lower.contains(item.key)) return item.key;
-    }
-    return null;
-  }
-
   TextStyle _titleStyle(SanctuaryThemeDefinition def, SanctuaryColorTokens tokens) {
     if (def.id == SanctuaryThemeId.typewriter) {
       return TextStyle(
@@ -1107,10 +1289,73 @@ class _SanctuaryEntryEditorScreenState
     );
   }
 
-  /// Measures exact caret offset in local coordinates of the writing sheet for
-  /// Jade Serenity's caret-replacing realistic pen. Returns `null` if positioning
-  /// cannot be guaranteed (triggering automatic fallback to the native caret).
-  Offset? _measureJadeCaretOffset({
+  // TextField owns its private EditableText key. Resolve only our body field,
+  // once after mounting. Never cache a caret coordinate across frames.
+  void _bindJadeEditable() {
+    if (_jadeBindingPending || _jadeEditable?.attached == true) return;
+    _jadeBindingPending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _jadeBindingPending = false;
+      if (!mounted) return;
+      final scope = _jadeViewportKey.currentContext;
+      if (scope == null) return;
+      RenderEditable? found;
+      void visit(Element element) {
+        if (found != null) return;
+        if (element is StatefulElement) {
+          final state = element.state;
+          if (state is EditableTextState &&
+              identical(state.widget.controller, _bodyController) &&
+              identical(state.widget.focusNode, _bodyFocusNode)) {
+            found = state.renderEditable;
+            return;
+          }
+        }
+        element.visitChildElements(visit);
+      }
+
+      scope.visitChildElements(visit);
+      if (found?.attached == true) {
+        setState(() => _jadeEditable = found);
+      }
+    });
+  }
+
+  // Called by the overlay painter after the TextField has laid out this frame.
+  // The editable accounts for its own scroll. The ancestor transform includes
+  // decoration padding, text alignment and the outer SingleChildScrollView.
+  Offset? _jadeTipInViewport() {
+    final editable = _jadeEditable;
+    final ctx = _jadeViewportKey.currentContext;
+    if (ctx == null || !ctx.mounted) return null;
+    final viewport = ctx.findRenderObject();
+    if (editable == null ||
+        !editable.attached ||
+        !editable.hasSize ||
+        viewport is! RenderBox ||
+        !viewport.attached ||
+        !viewport.hasSize ||
+        !_bodyFocusNode.hasFocus) {
+      return null;
+    }
+    final selection = editable.selection;
+    if (selection == null ||
+        !selection.isValid ||
+        !selection.isCollapsed ||
+        selection.extentOffset > _bodyController.text.length) {
+      return null;
+    }
+
+    final caret = editable.getLocalRectForCaret(selection.extent);
+    final point = editable.localToGlobal(caret.center, ancestor: viewport);
+    if (!point.isFinite || !(Offset.zero & viewport.size).contains(point)) {
+      return null;
+    }
+    return point;
+  }
+
+  // Legacy positioning is confined to Storybook and Typewriter.
+  Offset? _measureLegacyCaretOffset({
     required TextStyle style,
     required TextDirection direction,
     required TextScaler textScaler,
@@ -1193,6 +1438,14 @@ class _SanctuaryEntryEditorScreenState
     final isJade = def.id == SanctuaryThemeId.jadeSerenity;
     final isStorybook = def.id == SanctuaryThemeId.storybook;
     final isTypewriter = def.id == SanctuaryThemeId.typewriter;
+
+    // Per user choice A2: Typewriter opens with pure curved platen + brass lighting
+    // deck always visible and Rich Text behind the "Aa" toggle; other UIs show
+    // the full Classic Rich Text bar immediately.
+    if (!_richTextInitialized) {
+      _richTextInitialized = true;
+      _showRichTextBar = !isTypewriter;
+    }
 
     // Header bar styling matching each approved reference panel
     final Color topBarBg;
@@ -1344,6 +1597,17 @@ class _SanctuaryEntryEditorScreenState
                               ),
                             ),
                           ),
+                          IconButton(
+                            key: const Key('editor_more_options_button'),
+                            visualDensity: VisualDensity.compact,
+                            tooltip: 'More Options',
+                            onPressed: () => _openMoreOptionsSheet(def, tokens),
+                            icon: Icon(
+                              Icons.more_vert_rounded,
+                              color: topBarFg,
+                              size: 20,
+                            ),
+                          ),
                           ConstrainedBox(
                             constraints: const BoxConstraints(
                               minWidth: 64,
@@ -1486,14 +1750,17 @@ class _SanctuaryEntryEditorScreenState
                                             ),
                                           ),
                                           const Spacer(),
-                                          // Compact Rich-Text Toggle ("Aa") exposing Classic's full formatting
-                                          // without obscuring the 5 shown attachment tools
+                                          // Compact Rich-Text Toggle ("Aa")
                                           InkWell(
                                             key: const Key('editor_rich_text_toggle'),
                                             borderRadius: BorderRadius.circular(12),
                                             onTap: () {
                                               AppHaptics.selection();
-                                              setState(() => _showRichTextBar = !_showRichTextBar);
+                                              setState(() {
+                                                _showRichTextBar = isTypewriter
+                                                    ? !_showRichTextBar
+                                                    : true;
+                                              });
                                             },
                                             child: Container(
                                               padding: const EdgeInsets.symmetric(
@@ -1611,177 +1878,147 @@ class _SanctuaryEntryEditorScreenState
                                             tokens.border.withValues(alpha: 0.5),
                                       ),
 
-                                      // 5 Theme-Matched Mood Buttons (fits all 5 evenly down to 320px; scrolls at >1.25x text scale)
+                                      // Classic-style Category & Mood Selector Row (all real seeded + custom moods, themed 50-pack icons, never blocked)
                                       Builder(
                                         builder: (context) {
-                                          final scale = MediaQuery.textScalerOf(context).scale(1.0);
-                                          Widget buildMoodChip(int idx) {
-                                            final item = _fiveMoods[idx];
-                                            final matchedMood = _matchMoodForKey(
-                                              moods,
-                                              item.key,
-                                            );
-                                            final selected =
-                                                _selectedMoodKey(moods) == item.key;
-                                            return InkWell(
-                                              key: ValueKey('editor_mood_${item.key}'),
-                                              borderRadius: BorderRadius.circular(14),
-                                              onTap: () {
-                                                AppHaptics.selection();
-                                                setState(() {
-                                                  if (selected) {
-                                                    _selectedMoodId = null;
-                                                  } else if (matchedMood != null) {
-                                                    _selectedMoodId = matchedMood.id;
-                                                  }
-                                                });
-                                                _markDirtyAndScheduleAutosave();
-                                              },
-                                              child: AnimatedContainer(
-                                                duration: const Duration(milliseconds: 160),
-                                                padding: const EdgeInsets.symmetric(
-                                                  horizontal: 4,
-                                                  vertical: 4,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  borderRadius: BorderRadius.circular(14),
-                                                  color: selected
-                                                      ? tokens.primaryAccent
-                                                          .withValues(alpha: 0.16)
-                                                      : Colors.transparent,
-                                                  border: Border.all(
-                                                    color: selected
-                                                        ? tokens.primaryAccent
-                                                        : Colors.transparent,
-                                                    width: 1.3,
+                                          final selectedCat = categories
+                                              .where((c) => c.id == _selectedCategoryId)
+                                              .firstOrNull;
+                                          final selectedMood = moods
+                                              .where((m) => m.id == _selectedMoodId)
+                                              .firstOrNull;
+                                          return Row(
+                                            children: [
+                                              Expanded(
+                                                child: InkWell(
+                                                  key: const Key('editor_category_selector'),
+                                                  borderRadius: BorderRadius.circular(12),
+                                                  onTap: () => _openCategoryAndTemplateSheet(
+                                                    categories,
+                                                    def,
+                                                    tokens,
                                                   ),
-                                                ),
-                                                child: Column(
-                                                  mainAxisSize: MainAxisSize.min,
-                                                  mainAxisAlignment:
-                                                      MainAxisAlignment.center,
-                                                  children: [
-                                                    Image.asset(
-                                                      def.assets.moodAssetFor(item.key),
-                                                      width: 28,
-                                                      height: 28,
-                                                      errorBuilder: (_, __, ___) => Icon(
-                                                        Icons.mood_rounded,
-                                                        size: 24,
-                                                        color: tokens.primaryAccent,
+                                                  child: Container(
+                                                    padding: const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 8,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: tokens.surfaceSecondary.withValues(
+                                                        alpha: tokens.isGlass ? 0.55 : 0.85,
+                                                      ),
+                                                      borderRadius: BorderRadius.circular(12),
+                                                      border: Border.all(
+                                                        color: selectedCat != null
+                                                            ? tokens.primaryAccent.withValues(alpha: 0.7)
+                                                            : tokens.border.withValues(alpha: 0.65),
                                                       ),
                                                     ),
-                                                    const SizedBox(height: 2),
-                                                    Text(
-                                                      item.label,
-                                                      maxLines: 1,
-                                                      overflow: TextOverflow.ellipsis,
-                                                      style: TextStyle(
-                                                        fontSize: 10.5,
-                                                        fontWeight: selected
-                                                            ? FontWeight.w700
-                                                            : FontWeight.w500,
-                                                        color: selected
-                                                            ? tokens.primaryAccent
-                                                            : tokens.textSecondary,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            );
-                                          }
-
-                                          Widget buildMoreMoodsChip() {
-                                            final customSelected = _selectedMoodId != null &&
-                                                _selectedMoodKey(moods) == null;
-                                            return InkWell(
-                                              key: const Key('editor_more_moods_button'),
-                                              borderRadius: BorderRadius.circular(14),
-                                              onTap: () => _openAllMoodsSheet(moods, def, tokens),
-                                              child: Container(
-                                                padding: const EdgeInsets.symmetric(
-                                                  horizontal: 6,
-                                                  vertical: 4,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  borderRadius: BorderRadius.circular(14),
-                                                  color: customSelected
-                                                      ? tokens.primaryAccent.withValues(alpha: 0.16)
-                                                      : Colors.transparent,
-                                                  border: Border.all(
-                                                    color: customSelected
-                                                        ? tokens.primaryAccent
-                                                        : Colors.transparent,
-                                                  ),
-                                                ),
-                                                child: Column(
-                                                  mainAxisSize: MainAxisSize.min,
-                                                  children: [
-                                                    Container(
-                                                      width: 28,
-                                                      height: 28,
-                                                      decoration: BoxDecoration(
-                                                        shape: BoxShape.circle,
-                                                        color: tokens.surfaceSecondary,
-                                                        border: Border.all(
-                                                          color: tokens.border.withValues(alpha: 0.7),
+                                                    child: Row(
+                                                      children: [
+                                                        Icon(
+                                                          Icons.label_outline_rounded,
+                                                          size: 16,
+                                                          color: selectedCat != null
+                                                              ? tokens.primaryAccent
+                                                              : tokens.textSecondary,
                                                         ),
-                                                      ),
-                                                      child: Icon(
-                                                        Icons.add_rounded,
-                                                        size: 16,
-                                                        color: tokens.textPrimary,
-                                                      ),
+                                                        const SizedBox(width: 6),
+                                                        Expanded(
+                                                          child: Text(
+                                                            selectedCat?.name ?? 'Category',
+                                                            maxLines: 1,
+                                                            overflow: TextOverflow.ellipsis,
+                                                            style: TextStyle(
+                                                              fontSize: 13,
+                                                              fontWeight: selectedCat != null
+                                                                  ? FontWeight.w700
+                                                                  : FontWeight.w500,
+                                                              color: selectedCat != null
+                                                                  ? tokens.textPrimary
+                                                                  : tokens.textSecondary,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        Icon(
+                                                          Icons.keyboard_arrow_down_rounded,
+                                                          size: 16,
+                                                          color: tokens.textSecondary,
+                                                        ),
+                                                      ],
                                                     ),
-                                                    const SizedBox(height: 2),
-                                                    Text(
-                                                      'More',
-                                                      maxLines: 1,
-                                                      overflow: TextOverflow.ellipsis,
-                                                      style: TextStyle(
-                                                        fontSize: 10,
-                                                        fontWeight: customSelected
-                                                            ? FontWeight.w700
-                                                            : FontWeight.w500,
-                                                        color: customSelected
-                                                            ? tokens.primaryAccent
-                                                            : tokens.textSecondary,
-                                                      ),
-                                                    ),
-                                                  ],
+                                                  ),
                                                 ),
                                               ),
-                                            );
-                                          }
-
-                                          if (scale <= 1.25) {
-                                            return Row(
-                                              children: [
-                                                for (var idx = 0; idx < _fiveMoods.length; idx++)
-                                                  Expanded(child: buildMoodChip(idx)),
-                                                if (moods.length > _fiveMoods.length)
-                                                  SizedBox(
-                                                    width: 44,
-                                                    child: buildMoreMoodsChip(),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: InkWell(
+                                                  key: const Key('editor_more_moods_button'),
+                                                  borderRadius: BorderRadius.circular(12),
+                                                  onTap: () {
+                                                    AppHaptics.selection();
+                                                    _openAllMoodsSheet(moods, def, tokens);
+                                                  },
+                                                  child: Container(
+                                                    padding: const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 7,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: selectedMood != null
+                                                          ? tokens.primaryAccent.withValues(alpha: 0.14)
+                                                          : tokens.surfaceSecondary.withValues(
+                                                              alpha: tokens.isGlass ? 0.55 : 0.85,
+                                                            ),
+                                                      borderRadius: BorderRadius.circular(12),
+                                                      border: Border.all(
+                                                        color: selectedMood != null
+                                                            ? tokens.primaryAccent
+                                                            : tokens.border.withValues(alpha: 0.65),
+                                                      ),
+                                                    ),
+                                                    child: Row(
+                                                      children: [
+                                                        if (selectedMood != null)
+                                                          AnimatedStoryPadEmoji(
+                                                            emoji: selectedMood.icon,
+                                                            size: 20,
+                                                            themeId: def.id,
+                                                          )
+                                                        else
+                                                          Icon(
+                                                            Icons.mood_outlined,
+                                                            size: 18,
+                                                            color: tokens.textSecondary,
+                                                          ),
+                                                        const SizedBox(width: 6),
+                                                        Expanded(
+                                                          child: Text(
+                                                            selectedMood?.name ?? 'Mood',
+                                                            maxLines: 1,
+                                                            overflow: TextOverflow.ellipsis,
+                                                            style: TextStyle(
+                                                              fontSize: 13,
+                                                              fontWeight: selectedMood != null
+                                                                  ? FontWeight.w700
+                                                                  : FontWeight.w500,
+                                                              color: selectedMood != null
+                                                                  ? tokens.primaryAccent
+                                                                  : tokens.textSecondary,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        Icon(
+                                                          Icons.keyboard_arrow_down_rounded,
+                                                          size: 16,
+                                                          color: tokens.textSecondary,
+                                                        ),
+                                                      ],
+                                                    ),
                                                   ),
-                                              ],
-                                            );
-                                          }
-                                          return SingleChildScrollView(
-                                            scrollDirection: Axis.horizontal,
-                                            child: Row(
-                                              children: [
-                                                for (var idx = 0; idx < _fiveMoods.length; idx++) ...[
-                                                  if (idx > 0) const SizedBox(width: 10),
-                                                  buildMoodChip(idx),
-                                                ],
-                                                if (moods.length > _fiveMoods.length) ...[
-                                                  const SizedBox(width: 10),
-                                                  buildMoreMoodsChip(),
-                                                ],
-                                              ],
-                                            ),
+                                                ),
+                                              ),
+                                            ],
                                           );
                                         },
                                       ),
@@ -1801,11 +2038,16 @@ class _SanctuaryEntryEditorScreenState
                                                 TextEditingValue>(
                                               valueListenable: _bodyController,
                                               builder: (context, val, _) {
-                                                final needsCaretMeasure = isJade ||
-                                                    isStorybook ||
+                                                if (isJade || isStorybook) {
+                                                  _bindJadeEditable();
+                                                }
+                                                final bodyDirection = (isJade || isStorybook)
+                                                    ? _resolveTextDirection(context)
+                                                    : textDir;
+                                                final needsCaretMeasure =
                                                     isTypewriter;
                                                 final measuredCaret = needsCaretMeasure
-                                                    ? _measureJadeCaretOffset(
+                                                    ? _measureLegacyCaretOffset(
                                                         style: bodyStyle,
                                                         direction: textDir,
                                                         textScaler: textScaler,
@@ -1813,23 +2055,100 @@ class _SanctuaryEntryEditorScreenState
                                                             _editorTextWidth,
                                                       )
                                                     : null;
-                                                final showJadePen = isJade &&
-                                                    measuredCaret != null &&
-                                                    val.selection.isValid &&
-                                                    val.selection.isCollapsed;
-                                                final showStorybookQuill = isStorybook &&
-                                                    measuredCaret != null &&
+                                                final hasLiveCaret =
+                                                    _bodyFocusNode.hasFocus &&
+                                                    _jadeEditable?.attached == true &&
                                                     val.selection.isValid &&
                                                     val.selection.isCollapsed &&
-                                                    _bodyFocusNode.hasFocus;
+                                                    val.selection.extentOffset <= val.text.length;
+                                                final showJadePen =
+                                                    isJade && hasLiveCaret;
+                                                final showStorybookQuill =
+                                                    isStorybook && hasLiveCaret;
                                                 final hideNativeCaret =
-                                                    showJadePen || showStorybookQuill;
+                                                    (showJadePen && !_compareJadeCaret) ||
+                                                    showStorybookQuill;
+                                                final typewriterInkColor = isTypewriter
+                                                    ? Color.lerp(
+                                                        _lampSettings.isLampOn
+                                                            ? const Color(0xFFEDE2CE)
+                                                            : const Color(0xFFD8CEBC),
+                                                        TypewriterTheme.inkCarbon,
+                                                        _typewriterDaylightController.value,
+                                                      )!
+                                                    : bodyStyle.color;
+                                                final effectiveBodyStyle = isTypewriter
+                                                    ? bodyStyle.copyWith(color: typewriterInkColor)
+                                                    : bodyStyle;
 
                                                 return Stack(
+                                                  key: _jadeViewportKey,
                                                   clipBehavior: Clip.none,
                                                   children: [
+                                                    // Authentic curved-platen paper + GLSL tungsten spotlight
+                                                    // cone synced directly to real native caret X & scroll!
+                                                    if (isTypewriter)
+                                                      Positioned.fill(
+                                                        child: IgnorePointer(
+                                                          child: ClipRRect(
+                                                            borderRadius: BorderRadius.circular(12),
+                                                            child: DecoratedBox(
+                                                              decoration: const BoxDecoration(
+                                                                color: TypewriterTheme.studioBgTop,
+                                                              ),
+                                                              child: AnimatedBuilder(
+                                                                animation: Listenable.merge([
+                                                                  _typewriterDaylightController,
+                                                                  _bodyScrollController,
+                                                                ]),
+                                                                builder: (_, __) {
+                                                                  final stageW = constraints.maxWidth;
+                                                                  final stageH = constraints.maxHeight;
+                                                                  final railY = math.max(0.0, stageH - 36.0);
+                                                                  final caretX = ((measuredCaret?.dx ??
+                                                                          32.0)
+                                                                      .clamp(16.0, math.max(32.0, stageW - 16.0)))
+                                                                      .toDouble();
+                                                                  final geom = CarriageGeometry.resolve(
+                                                                    cursorX: caretX,
+                                                                    stageWidth: stageW,
+                                                                  );
+                                                                  final scrollY = _bodyScrollController.hasClients
+                                                                      ? _bodyScrollController.offset
+                                                                      : 0.0;
+                                                                  return CurvedPaperCanvas(
+                                                                    key: const Key('typewriter_curved_paper'),
+                                                                    layout: TypewriterLayoutEngine.compute(
+                                                                      text: val.text,
+                                                                      maxCharsPerLine: 40,
+                                                                      cursorOffset: val.selection.isValid
+                                                                          ? val.selection.extentOffset
+                                                                          : val.text.length,
+                                                                    ),
+                                                                    lampSettings: _lampSettings,
+                                                                    daylightFactor: _typewriterDaylightController.value,
+                                                                    emitterX: geom.emitterX,
+                                                                    paperTopY: math.min(6.0, stageH),
+                                                                    railY: railY,
+                                                                    leftMargin: 16.0,
+                                                                    lineHeight: (bodyStyle.fontSize ?? 15.5) *
+                                                                        (bodyStyle.height ?? 1.65),
+                                                                    effectiveScrollY: scrollY,
+                                                                    textStyle: effectiveBodyStyle,
+                                                                    isEmpty: val.text.isEmpty,
+                                                                    paperShaderProgram: _typewriterPaperShader,
+                                                                    showPlaceholder: false,
+                                                                    paintText: false,
+                                                                  );
+                                                                },
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+
                                                     // Subtle continuous warm paper ruled lines behind body text
-                                                    if (isStorybook || isTypewriter)
+                                                    if (isStorybook)
                                                       Positioned.fill(
                                                         child: IgnorePointer(
                                                           child: CustomPaint(
@@ -1907,8 +2226,11 @@ class _SanctuaryEntryEditorScreenState
                                                                     _bodyController,
                                                                 focusNode:
                                                                     _bodyFocusNode,
-                                                                onTap:
-                                                                    _ensureKeyboardOpen,
+                                                                readOnly: _isStamped,
+                                                                textAlign: _bodyTextAlign,
+                                                                onTap: _isStamped
+                                                                    ? null
+                                                                    : _ensureKeyboardOpen,
                                                                 maxLines: null,
                                                                 minLines: 8,
                                                                 keyboardType:
@@ -1918,15 +2240,16 @@ class _SanctuaryEntryEditorScreenState
                                                                     TextInputAction
                                                                         .newline,
                                                                 textDirection:
-                                                                    textDir,
+                                                                    bodyDirection,
                                                                 enableInteractiveSelection:
                                                                     true,
                                                                 showCursor:
                                                                     !hideNativeCaret,
-                                                                cursorColor:
-                                                                    tokens
+                                                                cursorColor: isTypewriter
+                                                                    ? TypewriterTheme.emitterCore
+                                                                    : tokens
                                                                         .primaryAccent,
-                                                                style: bodyStyle,
+                                                                style: effectiveBodyStyle,
                                                                 decoration:
                                                                     InputDecoration(
                                                                   filled: false,
@@ -1935,13 +2258,15 @@ class _SanctuaryEntryEditorScreenState
                                                                   hintText:
                                                                       'Dear Diary...\nWrite what\'s on your mind...',
                                                                   hintStyle:
-                                                                      bodyStyle
+                                                                      effectiveBodyStyle
                                                                           .copyWith(
-                                                                    color: tokens
-                                                                        .textSecondary
-                                                                        .withValues(
-                                                                      alpha: 0.55,
-                                                                    ),
+                                                                    color: isTypewriter
+                                                                        ? typewriterInkColor?.withValues(alpha: 0.48)
+                                                                        : tokens
+                                                                            .textSecondary
+                                                                            .withValues(
+                                                                          alpha: 0.55,
+                                                                        ),
                                                                   ),
                                                                   border:
                                                                       InputBorder
@@ -1955,15 +2280,41 @@ class _SanctuaryEntryEditorScreenState
                                                                   isCollapsed:
                                                                       true,
                                                                   contentPadding:
-                                                                      const EdgeInsets
+                                                                      EdgeInsets
                                                                           .fromLTRB(
-                                                                    4,
-                                                                    4,
-                                                                    4,
-                                                                    48,
+                                                                    isTypewriter ? 18 : 4,
+                                                                    isTypewriter ? 14 : 4,
+                                                                    isTypewriter ? 18 : 4,
+                                                                    isTypewriter ? 56 : 48,
                                                                   ),
                                                                 ),
                                                               ),
+                                                              if (_pinnedLocation != null)
+                                                                Padding(
+                                                                  padding: const EdgeInsets.only(top: 8),
+                                                                  child: Chip(
+                                                                    avatar: Icon(
+                                                                      Icons.pin_drop_rounded,
+                                                                      size: 16,
+                                                                      color: tokens.primaryAccent,
+                                                                    ),
+                                                                    label: Text(
+                                                                      _pinnedLocation!.placeName,
+                                                                      overflow: TextOverflow.ellipsis,
+                                                                      style: TextStyle(
+                                                                        fontSize: 12,
+                                                                        color: tokens.textPrimary,
+                                                                      ),
+                                                                    ),
+                                                                  ),
+                                                                ),
+                                                              if (_isStamped && _stampData != null)
+                                                                Padding(
+                                                                  padding: const EdgeInsets.only(top: 12),
+                                                                  child: WaxSealStampBadge(
+                                                                    stampData: _stampData!,
+                                                                  ),
+                                                                ),
                                                               if (_attachedMedia
                                                                   .isNotEmpty)
                                                                 _AttachedMediaStrip(
@@ -1997,8 +2348,10 @@ class _SanctuaryEntryEditorScreenState
                                                             animation:
                                                                 Listenable.merge(
                                                               [
-                                                                _penStrokeController,
-                                                                _penRestController,
+                                                                if (!reducedMotion) ...[
+                                                                  _penStrokeController,
+                                                                  _penRestController,
+                                                                ],
                                                               ],
                                                             ),
                                                             builder: (_, __) {
@@ -2010,14 +2363,20 @@ class _SanctuaryEntryEditorScreenState
                                                                 ),
                                                                 painter:
                                                                     _JadeCaretPenPainter(
-                                                                  nibOffset: Offset(
-                                                                    measuredCaret.dx + 4,
-                                                                    measuredCaret.dy + 4,
-                                                                  ),
+                                                                  liveNib: (showJadePen || showStorybookQuill)
+                                                                      ? _jadeTipInViewport
+                                                                      : null,
+                                                                  nibOffset: measuredCaret?.translate(4, 4),
+                                                                  repaint: (showJadePen || showStorybookQuill)
+                                                                      ? Listenable.merge([
+                                                                          _bodyScrollController,
+                                                                          _jadeEditable?.offset,
+                                                                        ])
+                                                                      : null,
                                                                   style: showStorybookQuill
                                                                       ? JadePenStyle.featherQuill
                                                                       : _jadePenStyle,
-                                                                  isRtl: textDir ==
+                                                                  isRtl: bodyDirection ==
                                                                       TextDirection
                                                                           .rtl,
                                                                   strokeProgress:
@@ -2066,19 +2425,24 @@ class _SanctuaryEntryEditorScreenState
                                                             ]),
                                                             builder: (_, __) {
                                                               final caretX =
-                                                                  (measuredCaret?.dx ?? 24.0)
-                                                                      .clamp(12.0, _editorTextWidth);
+                                                                  ((measuredCaret?.dx ??
+                                                                          24.0)
+                                                                      .clamp(
+                                                                        12.0,
+                                                                        math.max(12.0, _editorTextWidth),
+                                                                      ))
+                                                                      .toDouble();
                                                               final strikeWave = math.sin(
                                                                 _typewriterStrikeController.value * math.pi,
                                                               );
                                                               return Opacity(
-                                                                opacity: 0.88,
+                                                                opacity: 0.94,
                                                                 child: CarriageRailAssembly(
                                                                   key: const Key('typewriter_carriage_rail'),
                                                                   railY: 22,
                                                                   cursorX: caretX,
                                                                   strikeProgress: strikeWave,
-                                                                  lightIntensity: 0.72,
+                                                                  lightIntensity: _lampSettings.lightIntensity,
                                                                   isTypingActive: _penTypingActive,
                                                                   keyPulse: strikeWave,
                                                                   isMarginWarning: caretX > _editorTextWidth - 28,
@@ -2103,36 +2467,86 @@ class _SanctuaryEntryEditorScreenState
                             ),
                 ),
 
-                // ── Optional Collapsible Rich-Text Formatting Bar (NEVER obscures 5 attachment tools) ──
-                if (_showRichTextBar)
-                  _RichTextFormatBar(
-                    tokens: tokens,
-                    onBold: () => _applyInlineFormat('**', '**'),
-                    onItalic: () => _applyInlineFormat('*', '*'),
-                    onUnderline: () => _applyInlineFormat('__', '__'),
-                    onStrike: () => _applyInlineFormat('~~', '~~'),
-                    onHeading: () => _applyLineFormat('# '),
-                    onBullet: () => _applyLineFormat('• '),
-                    onNumbered: () => _applyLineFormat('1. '),
-                    onQuote: () => _applyLineFormat('> '),
-                    onDivider: () => _applyLineFormat('---', standaloneBlock: true),
-                  ),
-
-                // ── Safe-bounded 5-Tool Bottom Bar (Exact Order, T4 overflow-proof) ──
-                _EditorBottomToolBar(
-                  def: def,
-                  tokens: tokens,
-                  isNight: isNight,
-                  reduceBlur: reduceBlur,
-                  onGallery: () => _pickPhoto(ImageSource.gallery),
-                  onCamera: () => _pickPhoto(ImageSource.camera),
-                  onMic: _recordVoiceNote,
-                  onTag: () => _openCategoryAndTemplateSheet(
-                    categories,
-                    def,
-                    tokens,
-                  ),
-                  onMore: () => _openMoreOptionsSheet(def, tokens),
+                // ── Single Unified Bottom Bar above Keyboard (ZERO duplicate stacked bars) ──
+                // Non-Typewriter Sanctuaries ALWAYS show the full Classic Rich Text Bar.
+                // Typewriter switches cleanly between its brass Lighting Deck and the
+                // Classic Rich Text Bar via "Aa" (and auto-uses the slim Classic Bar on
+                // narrow/keyboard-cramped viewports < 395dp).
+                Builder(
+                  builder: (context) {
+                    final availH = MediaQuery.sizeOf(context).height -
+                        MediaQuery.viewInsetsOf(context).bottom;
+                    final showLightingDeck =
+                        isTypewriter && !_showRichTextBar && availH >= 395;
+                    if (showLightingDeck) {
+                      return SafeArea(
+                        top: false,
+                        child: MediaQuery.withClampedTextScaling(
+                          maxScaleFactor: 1.15,
+                          child: Container(
+                            color: TypewriterTheme.studioBgBottom,
+                            padding: const EdgeInsets.only(top: 4, bottom: 2),
+                            child: AnimatedBuilder(
+                              animation: _typewriterDaylightController,
+                              builder: (_, __) => LightingControlDeck(
+                                key: const Key('typewriter_lighting_deck'),
+                                settings: _lampSettings,
+                                daylightFactor:
+                                    _typewriterDaylightController.value,
+                                onSettingsChanged: (next) {
+                                  setState(() => _lampSettings = next);
+                                },
+                                onDetentTick: _soundService.playSliderDetent,
+                                onToggleDaylight: _toggleTypewriterDaylight,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                    return SanctuaryClassicRichTextBar(
+                      controller: _bodyController,
+                      tokens: tokens,
+                      isNight: isNight,
+                      reduceBlur: reduceBlur,
+                      isStamped: _isStamped,
+                      textAlign: _bodyTextAlign,
+                      textDirection: textDir,
+                      onTextAlignChanged: (align) {
+                        setState(() => _bodyTextAlign = align);
+                        _ensureKeyboardOpen();
+                      },
+                      onDirectionChanged: (dir) {
+                        setState(() => _manualDirection = dir);
+                        _ensureKeyboardOpen();
+                      },
+                      onLanguageSelected: (code) {
+                        setState(() {
+                          if (code == 'ur' || code == 'ar') {
+                            _manualDirection = TextDirection.rtl;
+                            _bodyTextAlign = TextAlign.right;
+                          } else {
+                            _manualDirection = TextDirection.ltr;
+                            _bodyTextAlign = TextAlign.left;
+                          }
+                        });
+                        _ensureKeyboardOpen();
+                      },
+                      onStamp: _isStamped ? null : _confirmStampEntry,
+                      onPinLocation: _isStamped ? null : _pinLocation,
+                      onPickTemplate:
+                          _isStamped ? null : _pickAndInsertTemplate,
+                      onPickPhoto: _isStamped ? null : _pickPhoto,
+                      onRecordAudio: _isStamped ? null : _recordVoiceNote,
+                      onPickAudio: _isStamped ? null : _pickAudioFile,
+                      onPickVideo: _isStamped ? null : _pickVideo,
+                      onPickDocument: _isStamped ? null : _pickDocument,
+                      onContentMutated: () {
+                        _ensureKeyboardOpen();
+                        _markDirtyAndScheduleAutosave();
+                      },
+                    );
+                  },
                 ),
               ],
             ),
@@ -2179,152 +2593,6 @@ class _SanctuaryEntryEditorScreenState
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
         child: decorated,
-      ),
-    );
-  }
-}
-
-/// 5 functional tools in the exact board order: Gallery, Camera, Mic, Tag, More.
-/// Equal-width flexible slots guarantee the two left-corner buttons NEVER overflow
-/// on 320px narrow screens, 2.0x text scales, RTL layouts, or keyboard open/closed.
-class _EditorBottomToolBar extends StatelessWidget {
-  const _EditorBottomToolBar({
-    required this.def,
-    required this.tokens,
-    required this.isNight,
-    required this.reduceBlur,
-    required this.onGallery,
-    required this.onCamera,
-    required this.onMic,
-    required this.onTag,
-    required this.onMore,
-  });
-
-  final SanctuaryThemeDefinition def;
-  final SanctuaryColorTokens tokens;
-  final bool isNight;
-  final bool reduceBlur;
-  final VoidCallback onGallery;
-  final VoidCallback onCamera;
-  final VoidCallback onMic;
-  final VoidCallback onTag;
-  final VoidCallback onMore;
-
-  @override
-  Widget build(BuildContext context) {
-    final bar = Container(
-      decoration: BoxDecoration(
-        color: tokens.isGlass
-            ? (reduceBlur
-                ? tokens.dockStart.withValues(alpha: 0.95)
-                : tokens.dockStart.withValues(alpha: 0.80))
-            : tokens.dockStart,
-        border: Border(
-          top: BorderSide(
-            color: tokens.border.withValues(alpha: 0.65),
-            width: 1,
-          ),
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          child: Row(
-            children: [
-              _ToolCircleButton(
-                key: const Key('editor_tool_gallery'),
-                icon: Icons.photo_outlined,
-                tooltip: 'Add Photo',
-                tokens: tokens,
-                onTap: onGallery,
-              ),
-              _ToolCircleButton(
-                key: const Key('editor_tool_camera'),
-                icon: Icons.camera_alt_outlined,
-                tooltip: 'Take Photo',
-                tokens: tokens,
-                onTap: onCamera,
-              ),
-              _ToolCircleButton(
-                key: const Key('editor_tool_mic'),
-                icon: Icons.mic_none_rounded,
-                tooltip: 'Record Voice Note',
-                tokens: tokens,
-                onTap: onMic,
-              ),
-              _ToolCircleButton(
-                key: const Key('editor_tool_tag'),
-                icon: Icons.local_offer_outlined,
-                tooltip: 'Category & Templates',
-                tokens: tokens,
-                onTap: onTag,
-              ),
-              _ToolCircleButton(
-                key: const Key('editor_tool_more'),
-                icon: Icons.more_horiz_rounded,
-                tooltip: 'More Options',
-                tokens: tokens,
-                onTap: onMore,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    if (!tokens.isGlass || reduceBlur) return bar;
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: bar,
-      ),
-    );
-  }
-}
-
-class _ToolCircleButton extends StatelessWidget {
-  const _ToolCircleButton({
-    super.key,
-    required this.icon,
-    required this.tooltip,
-    required this.tokens,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final SanctuaryColorTokens tokens;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Center(
-        child: Tooltip(
-          message: tooltip,
-          child: Semantics(
-            button: true,
-            label: tooltip,
-            child: InkWell(
-              onTap: onTap,
-              customBorder: const CircleBorder(),
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: tokens.surfaceSecondary.withValues(alpha: 0.92),
-                  border: Border.all(
-                    color: tokens.border.withValues(alpha: 0.8),
-                    width: 1,
-                  ),
-                ),
-                child: Icon(icon, size: 20, color: tokens.textPrimary),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -2448,6 +2716,8 @@ class _PhotoAttachmentTile extends ConsumerWidget {
 class _JadeCaretPenPainter extends CustomPainter {
   const _JadeCaretPenPainter({
     required this.nibOffset,
+    required this.liveNib,
+    super.repaint,
     required this.style,
     required this.isRtl,
     required this.strokeProgress,
@@ -2459,7 +2729,8 @@ class _JadeCaretPenPainter extends CustomPainter {
     this.showInkSweep = false,
   });
 
-  final Offset nibOffset;
+  final Offset? nibOffset;
+  final Offset? Function()? liveNib;
   final JadePenStyle style;
   final bool isRtl;
   final double strokeProgress;
@@ -2472,11 +2743,10 @@ class _JadeCaretPenPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (nibOffset.dy < -12 || nibOffset.dy > size.height + 24) return;
+    final tip = liveNib == null ? nibOffset : liveNib!();
+    if (tip == null || tip.dy < -12 || tip.dy > size.height + 24) return;
 
     final strokeWave = math.sin(strokeProgress * math.pi);
-    final liftY = isTyping ? -2.2 * strokeWave : -1.4 * math.sin(restPhase * math.pi);
-    final microX = isTyping ? (isRtl ? -1.8 : 1.8) * strokeWave : 0.0;
     final tilt = (isRtl ? -0.46 : 0.46) +
         (isTyping ? (isRtl ? 0.09 : -0.09) * strokeWave * (0.6 + 0.4 * speedNorm) : 0.03 * (restPhase - 0.5));
 
@@ -2485,8 +2755,8 @@ class _JadeCaretPenPainter extends CustomPainter {
       final trailDir = isRtl ? 1.0 : -1.0;
       final sweepLen = 14.0 * strokeWave;
       canvas.drawLine(
-        Offset(nibOffset.dx + trailDir * sweepLen, nibOffset.dy),
-        nibOffset,
+        Offset(tip.dx + trailDir * sweepLen, tip.dy),
+        tip,
         Paint()
           ..color = accentColor.withValues(alpha: 0.36 * strokeWave)
           ..strokeWidth = 3.2
@@ -2496,7 +2766,17 @@ class _JadeCaretPenPainter extends CustomPainter {
     }
 
     canvas.save();
-    canvas.translate(nibOffset.dx + microX, nibOffset.dy + liftY);
+    if (liveNib != null) {
+      // Jade rotates around the real insertion point, including while idle.
+      canvas.translate(tip.dx, tip.dy);
+    } else {
+      // Preserve Storybook's original floating quill.
+      final liftY = isTyping
+          ? -2.2 * strokeWave
+          : -1.4 * math.sin(restPhase * math.pi);
+      final microX = isTyping ? (isRtl ? -1.8 : 1.8) * strokeWave : 0.0;
+      canvas.translate(tip.dx + microX, tip.dy + liftY);
+    }
 
     // Subtle sumi ink dot at exact insertion tip
     canvas.drawCircle(
@@ -2589,6 +2869,8 @@ class _JadeCaretPenPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _JadeCaretPenPainter oldDelegate) =>
+      liveNib != null ||
+      oldDelegate.liveNib != liveNib ||
       oldDelegate.nibOffset != nibOffset ||
       oldDelegate.style != style ||
       oldDelegate.isRtl != isRtl ||
@@ -2623,71 +2905,4 @@ class _SubtlePaperLinesPainter extends CustomPainter {
   bool shouldRepaint(covariant _SubtlePaperLinesPainter oldDelegate) =>
       oldDelegate.lineHeight != lineHeight ||
       oldDelegate.lineColor != lineColor;
-}
-
-/// Compact collapsible rich-text toolbar exposing Classic's full formatting
-/// actions across all five Sanctuary themes without obscuring attachment tools.
-class _RichTextFormatBar extends StatelessWidget {
-  const _RichTextFormatBar({
-    required this.tokens,
-    required this.onBold,
-    required this.onItalic,
-    required this.onUnderline,
-    required this.onStrike,
-    required this.onHeading,
-    required this.onBullet,
-    required this.onNumbered,
-    required this.onQuote,
-    required this.onDivider,
-  });
-
-  final SanctuaryColorTokens tokens;
-  final VoidCallback onBold;
-  final VoidCallback onItalic;
-  final VoidCallback onUnderline;
-  final VoidCallback onStrike;
-  final VoidCallback onHeading;
-  final VoidCallback onBullet;
-  final VoidCallback onNumbered;
-  final VoidCallback onQuote;
-  final VoidCallback onDivider;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget fmtBtn(String key, IconData icon, String tooltip, VoidCallback onTap) {
-      return IconButton(
-        key: Key(key),
-        tooltip: tooltip,
-        visualDensity: VisualDensity.compact,
-        icon: Icon(icon, size: 19, color: tokens.textPrimary),
-        onPressed: onTap,
-      );
-    }
-
-    return Container(
-      key: const Key('editor_rich_text_bar'),
-      height: 40,
-      decoration: BoxDecoration(
-        color: tokens.surfaceSecondary,
-        border: Border(
-          top: BorderSide(color: tokens.border.withValues(alpha: 0.65)),
-        ),
-      ),
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        children: [
-          fmtBtn('fmt_bold', Icons.format_bold_rounded, 'Bold', onBold),
-          fmtBtn('fmt_italic', Icons.format_italic_rounded, 'Italic', onItalic),
-          fmtBtn('fmt_underline', Icons.format_underlined_rounded, 'Underline', onUnderline),
-          fmtBtn('fmt_strike', Icons.strikethrough_s_rounded, 'Strikethrough', onStrike),
-          fmtBtn('fmt_heading', Icons.title_rounded, 'Heading', onHeading),
-          fmtBtn('fmt_bullet', Icons.format_list_bulleted_rounded, 'Bullet list', onBullet),
-          fmtBtn('fmt_numbered', Icons.format_list_numbered_rounded, 'Numbered list', onNumbered),
-          fmtBtn('fmt_quote', Icons.format_quote_rounded, 'Quote', onQuote),
-          fmtBtn('fmt_divider', Icons.horizontal_rule_rounded, 'Divider', onDivider),
-        ],
-      ),
-    );
-  }
 }

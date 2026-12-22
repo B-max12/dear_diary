@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme_engine/sanctuary_theme_id.dart';
 import '../../../core/theme_engine/sanctuary_theme_tokens.dart';
 import '../../../core/utils/haptics.dart';
+import '../storypad_emoji_icon.dart';
 
 /// Shared textured or optical-glass card container driven by [SanctuaryThemeDefinition].
 class SanctuarySurfaceCard extends StatelessWidget {
@@ -29,17 +30,52 @@ class SanctuarySurfaceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = def.tokensFor(isNight);
+    final isEthereal = def.id == SanctuaryThemeId.etherealGlass;
     final inner = Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(borderRadius),
-        color: tokens.surface,
+        color: tokens.isGlass ? null : tokens.surface,
+        gradient: tokens.isGlass
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: isNight
+                    ? [
+                        tokens.surface.withValues(alpha: 0.72),
+                        tokens.surfaceSecondary.withValues(alpha: 0.56),
+                        if (isEthereal)
+                          const Color(0xFF885CF6).withValues(alpha: 0.14),
+                      ]
+                    : [
+                        const Color(0xB8FFFFFF),
+                        tokens.surface.withValues(alpha: 0.74),
+                        if (isEthereal)
+                          const Color(0x52E2E8F0),
+                      ],
+              )
+            : null,
         border: Border.all(
           color: doubleGoldBorder
               ? tokens.ornamentGold.withValues(alpha: isNight ? 0.55 : 0.72)
-              : tokens.border.withValues(alpha: tokens.isGlass ? 0.85 : 0.90),
-          width: doubleGoldBorder ? 1.4 : 1.1,
+              : tokens.border.withValues(alpha: tokens.isGlass ? 0.92 : 0.90),
+          width: doubleGoldBorder ? 1.4 : (tokens.isGlass ? 1.3 : 1.1),
         ),
         boxShadow: [
+          if (tokens.isGlass && isEthereal)
+            BoxShadow(
+              color: const Color(0xFF885CF6)
+                  .withValues(alpha: isNight ? 0.24 : 0.14),
+              blurRadius: 22,
+              spreadRadius: -2,
+              offset: const Offset(0, 8),
+            ),
+          if (tokens.isGlass && isEthereal)
+            BoxShadow(
+              color: const Color(0xFF06B6D4)
+                  .withValues(alpha: isNight ? 0.14 : 0.08),
+              blurRadius: 14,
+              offset: const Offset(-4, -2),
+            ),
           BoxShadow(
             color: Colors.black.withValues(alpha: isNight ? 0.36 : 0.08),
             blurRadius: 16,
@@ -91,7 +127,10 @@ class SanctuarySurfaceCard extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        filter: ImageFilter.blur(
+          sigmaX: isEthereal ? 20 : 14,
+          sigmaY: isEthereal ? 20 : 14,
+        ),
         child: inner,
       ),
     );
@@ -462,35 +501,41 @@ class SanctuaryMoodSelector extends StatelessWidget {
   final String? selectedMoodKey;
   final ValueChanged<String> onSelectMood;
 
-  static const List<({String key, String label, Color pillDay, Color pillNight})>
+  static const List<
+      ({String key, String label, String emoji, Color pillDay, Color pillNight})>
       _moods = [
     (
       key: 'happy',
       label: 'Happy',
+      emoji: '😊',
       pillDay: Color(0xFFF4D58A),
       pillNight: Color(0x55F4D58A),
     ),
     (
-      key: 'calm',
-      label: 'Calm',
+      key: 'peaceful',
+      label: 'Peaceful',
+      emoji: '✨',
       pillDay: Color(0xFFD5E2C8),
       pillNight: Color(0x55609B8D),
     ),
     (
       key: 'sad',
       label: 'Sad',
+      emoji: '😔',
       pillDay: Color(0xFFCDE0F5),
       pillNight: Color(0x55818CF8),
     ),
     (
-      key: 'tired',
-      label: 'Tired',
+      key: 'anxious',
+      label: 'Anxious',
+      emoji: '😰',
       pillDay: Color(0xFFE1D4EE),
       pillNight: Color(0x55A78BFA),
     ),
     (
-      key: 'loved',
-      label: 'Loved',
+      key: 'grateful',
+      label: 'Grateful',
+      emoji: '❤️',
       pillDay: Color(0xFFF3CDD3),
       pillNight: Color(0x55E8A0BF),
     ),
@@ -519,11 +564,13 @@ class SanctuaryMoodSelector extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 3),
                   child: _MoodBadgeItem(
-                    assetPath: def.assets.moodAssetFor(m.key),
+                    emoji: m.emoji,
+                    themeId: def.id,
                     label: m.label,
                     pillColor: isNight ? m.pillNight : m.pillDay,
                     textColor: tokens.textPrimary,
                     accentColor: tokens.primaryAccent,
+                    isGlass: tokens.isGlass,
                     isSelected: selectedMoodKey == m.key,
                     onTap: () {
                       AppHaptics.selection();
@@ -541,20 +588,24 @@ class SanctuaryMoodSelector extends StatelessWidget {
 
 class _MoodBadgeItem extends StatelessWidget {
   const _MoodBadgeItem({
-    required this.assetPath,
+    required this.emoji,
+    required this.themeId,
     required this.label,
     required this.pillColor,
     required this.textColor,
     required this.accentColor,
+    required this.isGlass,
     required this.isSelected,
     required this.onTap,
   });
 
-  final String assetPath;
+  final String emoji;
+  final SanctuaryThemeId themeId;
   final String label;
   final Color pillColor;
   final Color textColor;
   final Color accentColor;
+  final bool isGlass;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -575,10 +626,12 @@ class _MoodBadgeItem extends StatelessWidget {
               Container(
                 width: 56,
                 height: 56,
-                padding: const EdgeInsets.all(4),
+                padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Colors.white,
+                  color: isGlass
+                      ? Colors.white.withValues(alpha: 0.72)
+                      : Colors.white,
                   border: Border.all(
                     color: isSelected
                         ? accentColor
@@ -595,14 +648,11 @@ class _MoodBadgeItem extends StatelessWidget {
                     ),
                   ],
                 ),
-                child: ClipOval(
-                  child: Image.asset(
-                    assetPath,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Icon(
-                      Icons.sentiment_satisfied_rounded,
-                      color: accentColor,
-                    ),
+                child: Center(
+                  child: AnimatedStoryPadEmoji(
+                    emoji: emoji,
+                    size: 40,
+                    themeId: themeId,
                   ),
                 ),
               ),

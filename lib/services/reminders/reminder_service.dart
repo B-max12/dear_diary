@@ -19,6 +19,43 @@ class ReminderService {
   static const String channelName = 'Dear Diary Reminders';
   static const String channelDescription = 'Offline Diary Reminders and Alerts';
 
+  /// Deterministic, cross-restart 31-bit notification ID (unlike Dart's
+  /// `String.hashCode`, which changes on every process launch).
+  static int stableNotificationId(String id) {
+    var hash = 0x811c9dc5;
+    for (var i = 0; i < id.length; i++) {
+      hash ^= id.codeUnitAt(i);
+      hash = (hash * 0x01000193) & 0x7fffffff;
+    }
+    return hash == 0 ? 1 : hash;
+  }
+
+  static void _configureLocalTimeZone() {
+    tz.initializeTimeZones();
+    try {
+      final now = DateTime.now();
+      final targetOffsetMs = now.timeZoneOffset.inMilliseconds;
+      final tzName = now.timeZoneName;
+      tz.Location? matched;
+      for (final loc in tz.timeZoneDatabase.locations.values) {
+        final locNow = tz.TZDateTime.from(now.toUtc(), loc);
+        if (locNow.timeZoneOffset.inMilliseconds == targetOffsetMs) {
+          matched ??= loc;
+          if (locNow.timeZoneName == tzName) {
+            matched = loc;
+            break;
+          }
+        }
+      }
+      if (matched != null) {
+        tz.setLocalLocation(matched);
+      }
+    } catch (_) {}
+  }
+
+  bool get _usesNativeOsScheduler =>
+      !kIsWeb && (Platform.isAndroid || Platform.isIOS || Platform.isMacOS);
+
   final FlutterLocalNotificationsPlugin _notifications =
       FlutterLocalNotificationsPlugin();
   bool _isInitialized = false;
@@ -29,7 +66,7 @@ class ReminderService {
   Future<void> init() async {
     if (_isInitialized) return;
     try {
-      tz.initializeTimeZones();
+      _configureLocalTimeZone();
 
       const androidSettings =
           AndroidInitializationSettings('@mipmap/ic_launcher');
@@ -79,20 +116,65 @@ class ReminderService {
 
       _isInitialized = true;
 
-      // Seed already-notified items so we don't spam on restart
-      final existing = await loadReminders();
-      for (final r in existing) {
-        if (r.hasNotified || r.isCompleted) {
-          _notifiedIds.add(r.id);
-        }
-      }
+      // Sync reminder state cleanly on launch:
+      // 1. Any reminder already in the past was delivered natively by Android
+      //    AlarmManager / ScheduledNotificationReceiver while the app was closed.
+      //    Mark it notified silently so opening the diary NEVER causes a burst
+      //    of queued notifications rushing at once!
+      // 2. Re-arm every upcoming incomplete reminder in the OS scheduler so
+      //    reminders survive force-stops, updates, or backup restores.
+      await _reconcileOnStartup();
 
-      // Start periodic monitor for due reminders
+      // Foreground ticker is only needed on desktop Linux (where OS zoned
+      // scheduling is unavailable) or to quietly mark elapsed items notified.
       _startPeriodicCheck();
     } catch (e) {
       debugPrint('Local notifications init fallback: $e');
       _isInitialized = true;
       _startPeriodicCheck();
+    }
+  }
+
+  Future<void> _reconcileOnStartup() async {
+    try {
+      final now = DateTime.now();
+      final existing = await loadReminders();
+      var modified = false;
+      for (var i = 0; i < existing.length; i++) {
+        final r = existing[i];
+        if (r.hasNotified || r.isCompleted) {
+          _notifiedIds.add(r.id);
+        } else if (!r.scheduledAt.isAfter(now)) {
+          // Past-due while app was closed: do NOT rush-fire a backlog on open.
+          _notifiedIds.add(r.id);
+          existing[i] = r.copyWith(hasNotified: true);
+          modified = true;
+        } else if (_usesNativeOsScheduler) {
+          await _scheduleNotification(r);
+        }
+      }
+      if (modified) {
+        await saveReminders(existing);
+      }
+    } catch (e) {
+      debugPrint('Error reconciling reminders on startup: $e');
+    }
+  }
+
+  /// Re-arms every upcoming incomplete reminder in the native OS alarm
+  /// scheduler (e.g. after restoring a backup or reboot recovery).
+  Future<void> rescheduleAllActiveReminders() async {
+    try {
+      await init();
+      final now = DateTime.now();
+      final reminders = await loadReminders();
+      for (final r in reminders) {
+        if (!r.isCompleted && !r.hasNotified && r.scheduledAt.isAfter(now)) {
+          await _scheduleNotification(r);
+        }
+      }
+    } catch (e) {
+      debugPrint('Error rescheduling active reminders: $e');
     }
   }
 
@@ -167,7 +249,12 @@ class ReminderService {
           _notifiedIds.add(r.id);
           reminders[i] = r.copyWith(hasNotified: true);
           modified = true;
-          await _fireNotificationNow(r);
+          // On Android/iOS/macOS, native AlarmManager + ScheduledNotificationReceiver
+          // delivers the alert accurately in the background AND foreground.
+          // Only fire via Dart ticker on desktop platforms without native zoned alarms.
+          if (!_usesNativeOsScheduler) {
+            await _fireNotificationNow(r);
+          }
         }
       }
 
@@ -219,7 +306,7 @@ class ReminderService {
 
     try {
       await _notifications.show(
-        id: item.id.hashCode,
+        id: stableNotificationId(item.id),
         title: title,
         body: body,
         notificationDetails: notificationDetails,
@@ -343,7 +430,7 @@ class ReminderService {
       _notifiedIds.add(id);
       await saveReminders(reminders);
       try {
-        await _notifications.cancel(id: id.hashCode);
+        await _notifications.cancel(id: stableNotificationId(id));
       } catch (_) {}
     }
   }
@@ -354,7 +441,7 @@ class ReminderService {
     _notifiedIds.remove(id);
     await saveReminders(reminders);
     try {
-      await _notifications.cancel(id: id.hashCode);
+      await _notifications.cancel(id: stableNotificationId(id));
     } catch (_) {}
   }
 
@@ -394,11 +481,12 @@ class ReminderService {
         linux: linuxDetails,
       );
 
-      final tzScheduled = tz.TZDateTime.from(item.scheduledAt, tz.local);
+      final tzScheduled = tz.TZDateTime.from(item.scheduledAt.toUtc(), tz.local);
+      final notifId = stableNotificationId(item.id);
 
       try {
         await _notifications.zonedSchedule(
-          id: item.id.hashCode,
+          id: notifId,
           title: '⏰ ${item.title}',
           body: item.notes.isNotEmpty
               ? item.notes
@@ -411,7 +499,7 @@ class ReminderService {
       } catch (exactErr) {
         debugPrint('Exact alarm failed, falling back to inexact alarm: $exactErr');
         await _notifications.zonedSchedule(
-          id: item.id.hashCode,
+          id: notifId,
           title: '⏰ ${item.title}',
           body: item.notes.isNotEmpty
               ? item.notes
@@ -466,7 +554,7 @@ class ReminderService {
         macOS: darwinDetails,
         linux: LinuxNotificationDetails(),
       );
-      final tzFire = tz.TZDateTime.from(fireAt, tz.local);
+      final tzFire = tz.TZDateTime.from(fireAt.toUtc(), tz.local);
       try {
         await _notifications.zonedSchedule(
           id: studyBuddyNotificationId,

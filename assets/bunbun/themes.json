@@ -1,0 +1,6 @@
+[
+ {"id":"meadow","title":"Daisy Meadow","main":"#788943","mid":"#b0b860","light":"#e9edbe","dark":"#405021","soft":"#dae2a0","ink":"#433b1e","lamp":[213,83],"desk":[1,1,468,833],"edge":[230,519],"bed":[708,1536],"pillow":[182,806],"zoom":1.53,"win":[34,295]},
+ {"id":"jade","title":"Jade Lotus","main":"#54725b","mid":"#92a983","light":"#d4dec1","dark":"#2d493c","soft":"#cbdbb9","ink":"#294a38","lamp":[215,87],"desk":[472,1,468,833],"edge":[218,528],"bed":[864,1536],"pillow":[445,972],"zoom":1.28,"win":[90,260]},
+ {"id":"lilac","title":"Lilac Dream","main":"#8f6ca2","mid":"#c6a5d3","light":"#f1dcf3","dark":"#624071","soft":"#e7cfea","ink":"#593364","lamp":[215,85],"desk":[1,837,468,834],"edge":[217,537],"bed":[865,1536],"pillow":[438,982],"zoom":1.26,"win":[100,280]},
+ {"id":"amber","title":"Amber Letters","main":"#9a572d","mid":"#ce8847","light":"#f8dfad","dark":"#632f21","soft":"#f3cea0","ink":"#593423","lamp":[210,76],"desk":[472,837,468,834],"edge":[222,536],"bed":[865,1536],"pillow":[426,965],"zoom":1.28,"win":[42,290]}
+]

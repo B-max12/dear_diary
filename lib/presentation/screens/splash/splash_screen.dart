@@ -41,13 +41,21 @@ class SplashScreen extends ConsumerWidget {
       }
     });
 
+    final onboardingDone =
+        ref.watch(appCustomizationsProvider).onboardingCompleted;
+
     return Scaffold(
+      backgroundColor: onboardingDone ? null : const Color(0xFFF5F4F0),
       body: SafeArea(
         child: launch.when(
-          loading: () =>
-              _body(context, child: const AppLoading(message: 'Opening your journal…')),
+          loading: () => _body(
+            context,
+            smokeWhite: !onboardingDone,
+            child: const AppLoading(message: 'Opening your journal…'),
+          ),
           error: (error, stackTrace) => _body(
             context,
+            smokeWhite: !onboardingDone,
             child: AppError(
               message: 'We could not start your journal on this device.\n'
                   'Your data is safe. Please try again.',
@@ -58,21 +66,36 @@ class SplashScreen extends ConsumerWidget {
               },
             ),
           ),
-          data: (_) =>
-              _body(context, child: const AppLoading(message: 'Opening your journal…')),
+          data: (_) => _body(
+            context,
+            smokeWhite: !onboardingDone,
+            child: const AppLoading(message: 'Opening your journal…'),
+          ),
         ),
       ),
     );
   }
 
-  Widget _body(BuildContext context, {required Widget child}) {
+  Widget _body(
+    BuildContext context, {
+    required Widget child,
+    bool smokeWhite = false,
+  }) {
     final theme = Theme.of(context);
+    final titleColor = smokeWhite ? const Color(0xFF141414) : null;
+    final subColor = smokeWhite ? const Color(0xFF52504B) : null;
     return Column(
       children: [
         const Spacer(flex: 3),
-        Text(AppConstants.appName, style: theme.textTheme.displayLarge),
+        Text(
+          AppConstants.appName,
+          style: theme.textTheme.displayLarge?.copyWith(color: titleColor),
+        ),
         const SizedBox(height: 8),
-        Text('Your Vintage Journal', style: theme.textTheme.titleSmall),
+        Text(
+          'Your Vintage Journal',
+          style: theme.textTheme.titleSmall?.copyWith(color: subColor),
+        ),
         const Spacer(flex: 2),
         child,
         const Spacer(flex: 1),

@@ -1,0 +1,1350 @@
+{
+  "version": 1,
+  "stage": [
+    450,
+    800
+  ],
+  "localSpace": "preview design units with original origin, Y down",
+  "angles": "radians",
+  "destUnit": "local",
+  "destOrder": [
+    "x",
+    "y",
+    "width",
+    "height"
+  ],
+  "mouth": [
+    268,
+    81
+  ],
+  "openingWidth": 182,
+  "scrollCenter": [
+    256,
+    278
+  ],
+  "capCenter": [
+    268,
+    80
+  ],
+  "maskPath": "M177 82 Q268 98 359 82 L359 138 Q359 167 386 190 Q415 210 415 251 L415 440 Q415 485 371 493 Q278 511 176 494 Q123 489 123 436 L123 251 Q123 207 153 186 Q177 165 177 134Z",
+  "maskCommands": [
+    [
+      "M",
+      177,
+      82
+    ],
+    [
+      "Q",
+      268,
+      98,
+      359,
+      82
+    ],
+    [
+      "L",
+      359,
+      138
+    ],
+    [
+      "Q",
+      359,
+      167,
+      386,
+      190
+    ],
+    [
+      "Q",
+      415,
+      210,
+      415,
+      251
+    ],
+    [
+      "L",
+      415,
+      440
+    ],
+    [
+      "Q",
+      415,
+      485,
+      371,
+      493
+    ],
+    [
+      "Q",
+      278,
+      511,
+      176,
+      494
+    ],
+    [
+      "Q",
+      123,
+      489,
+      123,
+      436
+    ],
+    [
+      "L",
+      123,
+      251
+    ],
+    [
+      "Q",
+      123,
+      207,
+      153,
+      186
+    ],
+    [
+      "Q",
+      177,
+      165,
+      177,
+      134
+    ],
+    [
+      "Z"
+    ]
+  ],
+  "maskHeadroomRect": [
+    -600,
+    -850,
+    1700,
+    946
+  ],
+  "rear": [
+    "contact_shadow",
+    "handle",
+    "jar_back",
+    "rim_back"
+  ],
+  "overlay": [
+    "jar_front",
+    "reflections",
+    "rim_front",
+    "neck_ribbon",
+    "heart_tag",
+    "tag_loop",
+    "beads_left",
+    "beads_right",
+    "butterfly_left",
+    "butterfly_right",
+    "butterfly_body"
+  ],
+  "lid": [
+    "lid_shadow",
+    "lid_side",
+    "lid_top",
+    "lid_under"
+  ],
+  "scroll": [
+    "rolled_paper",
+    "scroll_band",
+    "bow_tail_left",
+    "bow_tail_right",
+    "bow_loop_left",
+    "bow_loop_right",
+    "bow_knot"
+  ],
+  "shared": {
+    "contact_shadow": {
+      "file": "shared_contact_shadow.png",
+      "dest": [
+        32,
+        499.5,
+        452,
+        33
+      ],
+      "pivot": [
+        268,
+        517
+      ]
+    },
+    "handle": {
+      "file": "shared_handle.png",
+      "dest": [
+        34.5,
+        186,
+        111,
+        257.5
+      ],
+      "pivot": [
+        109,
+        309
+      ]
+    },
+    "jar_back": {
+      "file": "shared_jar_back.png",
+      "dest": [
+        109,
+        101,
+        319,
+        426.5
+      ],
+      "pivot": [
+        268,
+        318
+      ]
+    },
+    "rim_back": {
+      "file": "shared_rim_back.png",
+      "dest": [
+        163.5,
+        61.5,
+        209,
+        39
+      ],
+      "pivot": [
+        268,
+        81
+      ]
+    },
+    "jar_front": {
+      "file": "shared_jar_front.png",
+      "dest": [
+        107.5,
+        99.5,
+        322,
+        429.5
+      ],
+      "pivot": [
+        268,
+        320
+      ]
+    },
+    "reflections": {
+      "file": "shared_reflections.png",
+      "dest": [
+        121,
+        181,
+        296.5,
+        336.5
+      ],
+      "pivot": [
+        268,
+        303
+      ]
+    },
+    "rim_front": {
+      "file": "shared_rim_front.png",
+      "dest": [
+        161.5,
+        79.5,
+        214,
+        80
+      ],
+      "pivot": [
+        268,
+        82
+      ]
+    },
+    "tag_loop": {
+      "file": "shared_tag_loop.png",
+      "dest": [
+        183.5,
+        130,
+        26.5,
+        39
+      ],
+      "pivot": [
+        192,
+        136
+      ]
+    },
+    "lid_shadow": {
+      "file": "shared_lid_shadow.png",
+      "dest": [
+        147,
+        88.5,
+        242,
+        33
+      ],
+      "pivot": [
+        268,
+        104
+      ]
+    },
+    "lid_under": {
+      "file": "shared_lid_under.png",
+      "dest": [
+        154,
+        79,
+        228,
+        38
+      ],
+      "pivot": [
+        268,
+        97
+      ]
+    },
+    "lid_side": {
+      "file": "shared_lid_side.png",
+      "dest": [
+        153.5,
+        58.5,
+        229,
+        59
+      ],
+      "pivot": [
+        268,
+        80
+      ]
+    },
+    "lid_top": {
+      "file": "shared_lid_top.png",
+      "dest": [
+        153.5,
+        38.5,
+        229,
+        45
+      ],
+      "pivot": [
+        268,
+        60
+      ]
+    },
+    "rolled_paper": {
+      "file": "shared_rolled_paper.png",
+      "dest": [
+        41.5,
+        232.5,
+        430,
+        91
+      ],
+      "pivot": [
+        256,
+        278
+      ]
+    }
+  },
+  "variants": {
+    "cosmic-bloom": {
+      "neck_ribbon": {
+        "file": "cosmic-bloom_neck_ribbon.png",
+        "dest": [
+          100,
+          86,
+          274.5,
+          117
+        ],
+        "pivot": [
+          268,
+          143
+        ]
+      },
+      "heart_tag": {
+        "file": "cosmic-bloom_heart_tag.png",
+        "dest": [
+          92,
+          140.5,
+          134,
+          165
+        ],
+        "pivot": [
+          189,
+          162
+        ]
+      },
+      "beads_left": {
+        "file": "cosmic-bloom_beads_left.png",
+        "dest": [
+          367.5,
+          199,
+          42.5,
+          221
+        ],
+        "pivot": [
+          393,
+          202
+        ]
+      },
+      "beads_right": {
+        "file": "cosmic-bloom_beads_right.png",
+        "dest": [
+          405.5,
+          206,
+          32.5,
+          162.5
+        ],
+        "pivot": [
+          416,
+          209
+        ]
+      },
+      "butterfly_left": {
+        "file": "cosmic-bloom_butterfly_left.png",
+        "dest": [
+          281,
+          139,
+          117,
+          122.5
+        ],
+        "pivot": [
+          395,
+          186
+        ]
+      },
+      "butterfly_right": {
+        "file": "cosmic-bloom_butterfly_right.png",
+        "dest": [
+          390,
+          95.5,
+          85.5,
+          130.5
+        ],
+        "pivot": [
+          395,
+          186
+        ]
+      },
+      "butterfly_body": {
+        "file": "cosmic-bloom_butterfly_body.png",
+        "dest": [
+          349.5,
+          129.5,
+          63,
+          83
+        ],
+        "pivot": [
+          395,
+          185
+        ]
+      },
+      "scroll_band": {
+        "file": "cosmic-bloom_scroll_band.png",
+        "dest": [
+          233,
+          229.5,
+          50,
+          97
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_tail_left": {
+        "file": "cosmic-bloom_bow_tail_left.png",
+        "dest": [
+          170.5,
+          271.5,
+          92,
+          94
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_tail_right": {
+        "file": "cosmic-bloom_bow_tail_right.png",
+        "dest": [
+          249.5,
+          271.5,
+          92,
+          94
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_loop_left": {
+        "file": "cosmic-bloom_bow_loop_left.png",
+        "dest": [
+          159,
+          224,
+          98.5,
+          68.5
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_loop_right": {
+        "file": "cosmic-bloom_bow_loop_right.png",
+        "dest": [
+          254.5,
+          224,
+          98.5,
+          68.5
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_knot": {
+        "file": "cosmic-bloom_bow_knot.png",
+        "dest": [
+          239.5,
+          259.5,
+          33,
+          36.5
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      }
+    },
+    "vintage-amber": {
+      "neck_ribbon": {
+        "file": "vintage-amber_neck_ribbon.png",
+        "dest": [
+          100,
+          86,
+          274.5,
+          117
+        ],
+        "pivot": [
+          268,
+          143
+        ]
+      },
+      "heart_tag": {
+        "file": "vintage-amber_heart_tag.png",
+        "dest": [
+          92,
+          140.5,
+          134,
+          165
+        ],
+        "pivot": [
+          189,
+          162
+        ]
+      },
+      "beads_left": {
+        "file": "vintage-amber_beads_left.png",
+        "dest": [
+          367.5,
+          199,
+          42.5,
+          221
+        ],
+        "pivot": [
+          393,
+          202
+        ]
+      },
+      "beads_right": {
+        "file": "vintage-amber_beads_right.png",
+        "dest": [
+          405.5,
+          206,
+          32.5,
+          162.5
+        ],
+        "pivot": [
+          416,
+          209
+        ]
+      },
+      "butterfly_left": {
+        "file": "vintage-amber_butterfly_left.png",
+        "dest": [
+          281,
+          139,
+          117,
+          122.5
+        ],
+        "pivot": [
+          395,
+          186
+        ]
+      },
+      "butterfly_right": {
+        "file": "vintage-amber_butterfly_right.png",
+        "dest": [
+          390,
+          95.5,
+          85.5,
+          130.5
+        ],
+        "pivot": [
+          395,
+          186
+        ]
+      },
+      "butterfly_body": {
+        "file": "vintage-amber_butterfly_body.png",
+        "dest": [
+          349.5,
+          129.5,
+          63,
+          83
+        ],
+        "pivot": [
+          395,
+          185
+        ]
+      },
+      "scroll_band": {
+        "file": "vintage-amber_scroll_band.png",
+        "dest": [
+          233,
+          229.5,
+          50,
+          97
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_tail_left": {
+        "file": "vintage-amber_bow_tail_left.png",
+        "dest": [
+          170.5,
+          271.5,
+          92,
+          94
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_tail_right": {
+        "file": "vintage-amber_bow_tail_right.png",
+        "dest": [
+          249.5,
+          271.5,
+          92,
+          94
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_loop_left": {
+        "file": "vintage-amber_bow_loop_left.png",
+        "dest": [
+          159,
+          224,
+          98.5,
+          68.5
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_loop_right": {
+        "file": "vintage-amber_bow_loop_right.png",
+        "dest": [
+          254.5,
+          224,
+          98.5,
+          68.5
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_knot": {
+        "file": "vintage-amber_bow_knot.png",
+        "dest": [
+          239.5,
+          259.5,
+          33,
+          36.5
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      }
+    },
+    "ethereal-glass": {
+      "neck_ribbon": {
+        "file": "ethereal-glass_neck_ribbon.png",
+        "dest": [
+          100,
+          86,
+          274.5,
+          117
+        ],
+        "pivot": [
+          268,
+          143
+        ]
+      },
+      "heart_tag": {
+        "file": "ethereal-glass_heart_tag.png",
+        "dest": [
+          92,
+          140.5,
+          134,
+          165
+        ],
+        "pivot": [
+          189,
+          162
+        ]
+      },
+      "beads_left": {
+        "file": "ethereal-glass_beads_left.png",
+        "dest": [
+          367.5,
+          199,
+          42.5,
+          221
+        ],
+        "pivot": [
+          393,
+          202
+        ]
+      },
+      "beads_right": {
+        "file": "ethereal-glass_beads_right.png",
+        "dest": [
+          405.5,
+          206,
+          32.5,
+          162.5
+        ],
+        "pivot": [
+          416,
+          209
+        ]
+      },
+      "butterfly_left": {
+        "file": "ethereal-glass_butterfly_left.png",
+        "dest": [
+          281,
+          139,
+          117,
+          122.5
+        ],
+        "pivot": [
+          395,
+          186
+        ]
+      },
+      "butterfly_right": {
+        "file": "ethereal-glass_butterfly_right.png",
+        "dest": [
+          390,
+          95.5,
+          85.5,
+          130.5
+        ],
+        "pivot": [
+          395,
+          186
+        ]
+      },
+      "butterfly_body": {
+        "file": "ethereal-glass_butterfly_body.png",
+        "dest": [
+          349.5,
+          129.5,
+          63,
+          83
+        ],
+        "pivot": [
+          395,
+          185
+        ]
+      },
+      "scroll_band": {
+        "file": "ethereal-glass_scroll_band.png",
+        "dest": [
+          233,
+          229.5,
+          50,
+          97
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_tail_left": {
+        "file": "ethereal-glass_bow_tail_left.png",
+        "dest": [
+          170.5,
+          271.5,
+          92,
+          94
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_tail_right": {
+        "file": "ethereal-glass_bow_tail_right.png",
+        "dest": [
+          249.5,
+          271.5,
+          92,
+          94
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_loop_left": {
+        "file": "ethereal-glass_bow_loop_left.png",
+        "dest": [
+          159,
+          224,
+          98.5,
+          68.5
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_loop_right": {
+        "file": "ethereal-glass_bow_loop_right.png",
+        "dest": [
+          254.5,
+          224,
+          98.5,
+          68.5
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_knot": {
+        "file": "ethereal-glass_bow_knot.png",
+        "dest": [
+          239.5,
+          259.5,
+          33,
+          36.5
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      }
+    },
+    "dusty-rose": {
+      "neck_ribbon": {
+        "file": "dusty-rose_neck_ribbon.png",
+        "dest": [
+          100,
+          86,
+          274.5,
+          117
+        ],
+        "pivot": [
+          268,
+          143
+        ]
+      },
+      "heart_tag": {
+        "file": "dusty-rose_heart_tag.png",
+        "dest": [
+          92,
+          140.5,
+          134,
+          165
+        ],
+        "pivot": [
+          189,
+          162
+        ]
+      },
+      "beads_left": {
+        "file": "dusty-rose_beads_left.png",
+        "dest": [
+          367.5,
+          199,
+          42.5,
+          221
+        ],
+        "pivot": [
+          393,
+          202
+        ]
+      },
+      "beads_right": {
+        "file": "dusty-rose_beads_right.png",
+        "dest": [
+          405.5,
+          206,
+          32.5,
+          162.5
+        ],
+        "pivot": [
+          416,
+          209
+        ]
+      },
+      "butterfly_left": {
+        "file": "dusty-rose_butterfly_left.png",
+        "dest": [
+          281,
+          139,
+          117,
+          122.5
+        ],
+        "pivot": [
+          395,
+          186
+        ]
+      },
+      "butterfly_right": {
+        "file": "dusty-rose_butterfly_right.png",
+        "dest": [
+          390,
+          95.5,
+          85.5,
+          130.5
+        ],
+        "pivot": [
+          395,
+          186
+        ]
+      },
+      "butterfly_body": {
+        "file": "dusty-rose_butterfly_body.png",
+        "dest": [
+          349.5,
+          129.5,
+          63,
+          83
+        ],
+        "pivot": [
+          395,
+          185
+        ]
+      },
+      "scroll_band": {
+        "file": "dusty-rose_scroll_band.png",
+        "dest": [
+          233,
+          229.5,
+          50,
+          97
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_tail_left": {
+        "file": "dusty-rose_bow_tail_left.png",
+        "dest": [
+          170.5,
+          271.5,
+          92,
+          94
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_tail_right": {
+        "file": "dusty-rose_bow_tail_right.png",
+        "dest": [
+          249.5,
+          271.5,
+          92,
+          94
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_loop_left": {
+        "file": "dusty-rose_bow_loop_left.png",
+        "dest": [
+          159,
+          224,
+          98.5,
+          68.5
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_loop_right": {
+        "file": "dusty-rose_bow_loop_right.png",
+        "dest": [
+          254.5,
+          224,
+          98.5,
+          68.5
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_knot": {
+        "file": "dusty-rose_bow_knot.png",
+        "dest": [
+          239.5,
+          259.5,
+          33,
+          36.5
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      }
+    },
+    "jade-serenity": {
+      "neck_ribbon": {
+        "file": "jade-serenity_neck_ribbon.png",
+        "dest": [
+          100,
+          86,
+          274.5,
+          117
+        ],
+        "pivot": [
+          268,
+          143
+        ]
+      },
+      "heart_tag": {
+        "file": "jade-serenity_heart_tag.png",
+        "dest": [
+          92,
+          140.5,
+          134,
+          165
+        ],
+        "pivot": [
+          189,
+          162
+        ]
+      },
+      "beads_left": {
+        "file": "jade-serenity_beads_left.png",
+        "dest": [
+          367.5,
+          199,
+          42.5,
+          221
+        ],
+        "pivot": [
+          393,
+          202
+        ]
+      },
+      "beads_right": {
+        "file": "jade-serenity_beads_right.png",
+        "dest": [
+          405.5,
+          206,
+          32.5,
+          162.5
+        ],
+        "pivot": [
+          416,
+          209
+        ]
+      },
+      "butterfly_left": {
+        "file": "jade-serenity_butterfly_left.png",
+        "dest": [
+          281,
+          139,
+          117,
+          122.5
+        ],
+        "pivot": [
+          395,
+          186
+        ]
+      },
+      "butterfly_right": {
+        "file": "jade-serenity_butterfly_right.png",
+        "dest": [
+          390,
+          95.5,
+          85.5,
+          130.5
+        ],
+        "pivot": [
+          395,
+          186
+        ]
+      },
+      "butterfly_body": {
+        "file": "jade-serenity_butterfly_body.png",
+        "dest": [
+          349.5,
+          129.5,
+          63,
+          83
+        ],
+        "pivot": [
+          395,
+          185
+        ]
+      },
+      "scroll_band": {
+        "file": "jade-serenity_scroll_band.png",
+        "dest": [
+          233,
+          229.5,
+          50,
+          97
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_tail_left": {
+        "file": "jade-serenity_bow_tail_left.png",
+        "dest": [
+          170.5,
+          271.5,
+          92,
+          94
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_tail_right": {
+        "file": "jade-serenity_bow_tail_right.png",
+        "dest": [
+          249.5,
+          271.5,
+          92,
+          94
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_loop_left": {
+        "file": "jade-serenity_bow_loop_left.png",
+        "dest": [
+          159,
+          224,
+          98.5,
+          68.5
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_loop_right": {
+        "file": "jade-serenity_bow_loop_right.png",
+        "dest": [
+          254.5,
+          224,
+          98.5,
+          68.5
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_knot": {
+        "file": "jade-serenity_bow_knot.png",
+        "dest": [
+          239.5,
+          259.5,
+          33,
+          36.5
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      }
+    },
+    "midnight-coral": {
+      "neck_ribbon": {
+        "file": "midnight-coral_neck_ribbon.png",
+        "dest": [
+          100,
+          86,
+          274.5,
+          117
+        ],
+        "pivot": [
+          268,
+          143
+        ]
+      },
+      "heart_tag": {
+        "file": "midnight-coral_heart_tag.png",
+        "dest": [
+          92,
+          140.5,
+          134,
+          165
+        ],
+        "pivot": [
+          189,
+          162
+        ]
+      },
+      "beads_left": {
+        "file": "midnight-coral_beads_left.png",
+        "dest": [
+          367.5,
+          199,
+          42.5,
+          221
+        ],
+        "pivot": [
+          393,
+          202
+        ]
+      },
+      "beads_right": {
+        "file": "midnight-coral_beads_right.png",
+        "dest": [
+          405.5,
+          206,
+          32.5,
+          162.5
+        ],
+        "pivot": [
+          416,
+          209
+        ]
+      },
+      "butterfly_left": {
+        "file": "midnight-coral_butterfly_left.png",
+        "dest": [
+          281,
+          139,
+          117,
+          122.5
+        ],
+        "pivot": [
+          395,
+          186
+        ]
+      },
+      "butterfly_right": {
+        "file": "midnight-coral_butterfly_right.png",
+        "dest": [
+          390,
+          95.5,
+          85.5,
+          130.5
+        ],
+        "pivot": [
+          395,
+          186
+        ]
+      },
+      "butterfly_body": {
+        "file": "midnight-coral_butterfly_body.png",
+        "dest": [
+          349.5,
+          129.5,
+          63,
+          83
+        ],
+        "pivot": [
+          395,
+          185
+        ]
+      },
+      "scroll_band": {
+        "file": "midnight-coral_scroll_band.png",
+        "dest": [
+          233,
+          229.5,
+          50,
+          97
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_tail_left": {
+        "file": "midnight-coral_bow_tail_left.png",
+        "dest": [
+          170.5,
+          271.5,
+          92,
+          94
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_tail_right": {
+        "file": "midnight-coral_bow_tail_right.png",
+        "dest": [
+          249.5,
+          271.5,
+          92,
+          94
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_loop_left": {
+        "file": "midnight-coral_bow_loop_left.png",
+        "dest": [
+          159,
+          224,
+          98.5,
+          68.5
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_loop_right": {
+        "file": "midnight-coral_bow_loop_right.png",
+        "dest": [
+          254.5,
+          224,
+          98.5,
+          68.5
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      },
+      "bow_knot": {
+        "file": "midnight-coral_bow_knot.png",
+        "dest": [
+          239.5,
+          259.5,
+          33,
+          36.5
+        ],
+        "pivot": [
+          256,
+          278
+        ]
+      }
+    }
+  }
+}

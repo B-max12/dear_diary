@@ -1,0 +1,44 @@
+[
+  {
+    "id": "cosmic-bloom",
+    "name": "Cosmic Bloom",
+    "primary": "#885CF6",
+    "secondary": "#06B6D4",
+    "accent": "#EC4899"
+  },
+  {
+    "id": "vintage-amber",
+    "name": "Vintage Amber",
+    "primary": "#884513",
+    "secondary": "#D4AF37",
+    "accent": "#BBC3A3"
+  },
+  {
+    "id": "ethereal-glass",
+    "name": "Ethereal Glass",
+    "primary": "#818CF8",
+    "secondary": "#E8A0BF",
+    "accent": "#87CBE5"
+  },
+  {
+    "id": "dusty-rose",
+    "name": "Dusty Rose",
+    "primary": "#C97A7A",
+    "secondary": "#A1887F",
+    "accent": "#D8C3A0"
+  },
+  {
+    "id": "jade-serenity",
+    "name": "Jade Serenity",
+    "primary": "#087F68",
+    "secondary": "#80DCC0",
+    "accent": "#F4BB50"
+  },
+  {
+    "id": "midnight-coral",
+    "name": "Midnight Coral",
+    "primary": "#243B72",
+    "secondary": "#FF755F",
+    "accent": "#FFCB89"
+  }
+]

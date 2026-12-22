@@ -204,22 +204,33 @@ class GratitudeService {
     existing.insert(0, newNote);
     await saveNotes(existing);
 
+    // Note is now durably committed on disk. Rollover metadata persistence
+    // must never throw back to callers and invite a duplicate insert; if this
+    // metadata write fails, the next addNote() checks `notesInActive >= maxNotes`
+    // and completes the rollover before writing the next note.
     final newCount = existing.where((n) => n.jarId == activeJar.id).length;
     if (newCount >= activeJar.maxNotes) {
-      final idx = jars.indexWhere((j) => j.id == activeJar.id);
-      if (idx != -1) {
-        jars[idx] = activeJar.copyWith(
-          isCompleted: true,
-          endDate: DateTime.now(),
+      try {
+        final idx = jars.indexWhere((j) => j.id == activeJar.id);
+        if (idx != -1) {
+          jars[idx] = activeJar.copyWith(
+            isCompleted: true,
+            endDate: DateTime.now(),
+          );
+        }
+        final nextNum = jars.length + 1;
+        jars.add(GratitudeJar(
+          id: 'jar_${DateTime.now().millisecondsSinceEpoch}_next',
+          name: 'Jar #$nextNum',
+          startDate: DateTime.now(),
+        ));
+        await saveJars(jars);
+      } catch (e) {
+        debugPrint(
+          'GratitudeService: 200-note rollover metadata write failed after '
+          'committed note ${newNote.id}: $e',
         );
       }
-      final nextNum = jars.length + 1;
-      jars.add(GratitudeJar(
-        id: 'jar_${DateTime.now().millisecondsSinceEpoch}_next',
-        name: 'Jar #$nextNum',
-        startDate: DateTime.now(),
-      ));
-      await saveJars(jars);
     }
 
     return newNote;

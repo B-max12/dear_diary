@@ -146,7 +146,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), 'Motivated');
-    await tester.tap(find.text('💪'));
+    await tester.tap(find.bySemanticsLabel('💪'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();

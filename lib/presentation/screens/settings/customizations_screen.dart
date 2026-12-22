@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/routing/navigation_extensions.dart';
 import '../../../core/routing/route_names.dart';
+import '../../widgets/bunbun_theme_icon.dart';
 import '../../../core/theme/app_gif_icons.dart';
 import '../../../core/theme_engine/sanctuary_theme_id.dart';
 import '../../../core/theme_engine/sanctuary_theme_provider.dart';
@@ -912,23 +913,25 @@ class CustomizationsScreen extends ConsumerWidget {
                   for (final sc in HomeQuickShortcut.values)
                     CheckboxListTile(
                       key: ValueKey('shortcut_toggle_${sc.id}'),
-                      secondary: AnimatedGifIcon(
-                        switch (sc) {
-                          HomeQuickShortcut.gratitudeJar => AppGifIcons.gratitudeJar,
-                          HomeQuickShortcut.timeCapsules => AppGifIcons.timeCapsule,
-                          HomeQuickShortcut.aiInsights => AppGifIcons.aiInsight,
-                          HomeQuickShortcut.visitedMap => AppGifIcons.location,
-                          HomeQuickShortcut.studyBuddy => AppGifIcons.reminder,
-                          HomeQuickShortcut.templates => AppGifIcons.diary,
-                          HomeQuickShortcut.voiceJournal => AppGifIcons.musicNote,
-                          HomeQuickShortcut.waxSeal => AppGifIcons.waxSeal,
-                          HomeQuickShortcut.relaxSounds => AppGifIcons.musicBox,
-                        },
-                        size: 30,
-                        circular: true,
-                        padding: 2,
-                        fallbackColor: sc.accentColor,
-                      ),
+                      secondary: sc == HomeQuickShortcut.studyBuddy
+                          ? const BunBunThemeIcon(size: 30)
+                          : AnimatedGifIcon(
+                              switch (sc) {
+                                HomeQuickShortcut.gratitudeJar => AppGifIcons.gratitudeJar,
+                                HomeQuickShortcut.timeCapsules => AppGifIcons.timeCapsule,
+                                HomeQuickShortcut.aiInsights => AppGifIcons.aiInsight,
+                                HomeQuickShortcut.visitedMap => AppGifIcons.location,
+                                HomeQuickShortcut.studyBuddy => AppGifIcons.reminder,
+                                HomeQuickShortcut.templates => AppGifIcons.diary,
+                                HomeQuickShortcut.voiceJournal => AppGifIcons.musicNote,
+                                HomeQuickShortcut.waxSeal => AppGifIcons.waxSeal,
+                                HomeQuickShortcut.relaxSounds => AppGifIcons.musicBox,
+                              },
+                              size: 30,
+                              circular: true,
+                              padding: 2,
+                              fallbackColor: sc.accentColor,
+                            ),
                       title: Text(sc.label),
                       value: current.homeShortcuts.contains(sc.id),
                       onChanged: (_) => notifier.toggleHomeShortcut(sc.id),

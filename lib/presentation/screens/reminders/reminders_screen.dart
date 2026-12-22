@@ -8,6 +8,7 @@ import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../domain/entities/reminder_item.dart';
 import '../../../services/reminders/reminder_service.dart';
 import '../../../services/study_buddy/study_buddy_controller.dart';
+import '../../widgets/bunbun_theme_icon.dart';
 import '../study_buddy/study_buddy_view.dart';
 
 class _SmartReminderConfig {
@@ -696,6 +697,94 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen>
     final tokens = sanctuaryDef.tokensFor(isNight);
     final accent = useSanctuary ? tokens.primaryAccent : theme.colorScheme.primary;
 
+    if (_showStudyBuddy) {
+      final topPad = MediaQuery.paddingOf(context).top;
+      return Scaffold(
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            const StudyBuddyView(topOverlayInset: 58),
+            Positioned(
+              top: topPad + 8,
+              left: 14,
+              right: 14,
+              child: Row(
+                children: [
+                  if (Navigator.of(context).canPop()) ...[
+                    Material(
+                      color: const Color(0xF0FFF8E5),
+                      shape: const CircleBorder(),
+                      elevation: 2,
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => Navigator.of(context).maybePop(),
+                        child: const SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: Icon(
+                            Icons.arrow_back_rounded,
+                            size: 20,
+                            color: Color(0xFF463622),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: const Color(0x99513D24),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: const Color(0x92FFF7E7),
+                          width: 1.15,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _ModePillButton(
+                              key: const Key('reminders_mode_alarm'),
+                              label: 'Alarm',
+                              icon: Icons.alarm_rounded,
+                              selected: false,
+                              accent: const Color(0xFFFFF9E4),
+                              unselectedColor: const Color(0xFFFFF9E4),
+                              onTap: () =>
+                                  setState(() => _showStudyBuddy = false),
+                            ),
+                          ),
+                          Expanded(
+                            child: _ModePillButton(
+                              key: const Key('reminders_mode_study_buddy'),
+                              label: studySession.isActiveSession
+                                  ? 'Study Buddy · ${studySession.formattedRemaining}'
+                                  : 'Study Buddy',
+                              icon: Icons.auto_stories_rounded,
+                              leading: BunBunThemeIcon(
+                                size: 20,
+                                themeId: sanctuaryDef.id,
+                              ),
+                              selected: true,
+                              accent: const Color(0xFFFFF9E4),
+                              onTap: () =>
+                                  setState(() => _showStudyBuddy = true),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: useSanctuary ? tokens.background : null,
       appBar: AppBar(
@@ -775,6 +864,10 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen>
                               ? 'Study Buddy · ${studySession.formattedRemaining}'
                               : 'Study Buddy',
                           icon: Icons.auto_stories_rounded,
+                          leading: BunBunThemeIcon(
+                            size: 20,
+                            themeId: sanctuaryDef.id,
+                          ),
                           selected: _showStudyBuddy,
                           accent: accent,
                           onTap: () => setState(() => _showStudyBuddy = true),
@@ -904,6 +997,8 @@ class _ModePillButton extends StatelessWidget {
     required this.selected,
     required this.accent,
     required this.onTap,
+    this.unselectedColor,
+    this.leading,
   });
 
   final String label;
@@ -911,12 +1006,14 @@ class _ModePillButton extends StatelessWidget {
   final bool selected;
   final Color accent;
   final VoidCallback onTap;
+  final Color? unselectedColor;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
     final fg = selected
         ? (accent.computeLuminance() > 0.55 ? Colors.black87 : Colors.white)
-        : Theme.of(context).colorScheme.onSurfaceVariant;
+        : (unselectedColor ?? Theme.of(context).colorScheme.onSurfaceVariant);
     return Material(
       color: selected ? accent : Colors.transparent,
       borderRadius: BorderRadius.circular(999),
@@ -928,7 +1025,7 @@ class _ModePillButton extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 16, color: fg),
+              leading ?? Icon(icon, size: 16, color: fg),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(

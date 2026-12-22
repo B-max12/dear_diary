@@ -87,73 +87,89 @@ class _ChooseUiScreenState extends ConsumerState<ChooseUiScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final isSmokeOnboarding = widget.isOnboarding;
+    final isDark = !isSmokeOnboarding && theme.brightness == Brightness.dark;
     final selected = AppUiStyle.values[_currentIndex];
     final myWorld = ref.watch(myWorldConfigProvider);
+    const smokeBg = Color(0xFFF5F4F0);
+    const inkBlack = Color(0xFF141414);
 
-    final content = SafeArea(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // ── Top Banner ("Choose a UI" / "Choose your comfort zone") ──
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    selected.accentColor.withValues(
-                      alpha: isDark ? 0.38 : 0.16,
-                    ),
-                    theme.colorScheme.primary.withValues(
-                      alpha: isDark ? 0.22 : 0.08,
-                    ),
-                  ],
-                ),
-                border: Border.all(
-                  color: selected.accentColor.withValues(alpha: 0.40),
-                ),
-              ),
-              child: Row(
-                children: [
-                  if (!widget.isOnboarding || widget.onBack != null) ...[
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      onPressed: widget.onBack ?? () => context.pop(),
-                      icon: const Icon(Icons.arrow_back_rounded),
-                      tooltip: 'Back',
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Choose a UI',
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            fontFamily: 'serif',
-                            fontWeight: FontWeight.w800,
-                          ),
+    final content = ColoredBox(
+      color: isSmokeOnboarding ? smokeBg : theme.scaffoldBackgroundColor,
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // ── Top Banner ("Choose a UI" / "Choose your comfort zone") ──
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  color: isSmokeOnboarding ? Colors.white : null,
+                  gradient: isSmokeOnboarding
+                      ? null
+                      : LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            selected.accentColor.withValues(
+                              alpha: isDark ? 0.38 : 0.16,
+                            ),
+                            theme.colorScheme.primary.withValues(
+                              alpha: isDark ? 0.22 : 0.08,
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Every mind has its own world. Find the sanctuary that feels like home.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
+                  border: Border.all(
+                    color: isSmokeOnboarding
+                        ? const Color(0xFFD8D4CA)
+                        : selected.accentColor.withValues(alpha: 0.40),
                   ),
-                ],
+                ),
+                child: Row(
+                  children: [
+                    if (!widget.isOnboarding || widget.onBack != null) ...[
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        onPressed: widget.onBack ?? () => context.pop(),
+                        icon: Icon(
+                          Icons.arrow_back_rounded,
+                          color: isSmokeOnboarding ? inkBlack : null,
+                        ),
+                        tooltip: 'Back',
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Choose a UI',
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontFamily: 'serif',
+                              fontWeight: FontWeight.w800,
+                              color: isSmokeOnboarding ? inkBlack : null,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Every mind has its own world. Find the sanctuary that feels like home.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: isSmokeOnboarding
+                                  ? const Color(0xFF52504B)
+                                  : theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
 
           // ── 3-Card Peek Horizontal Sanctuary Carousel ───────────
           Expanded(
@@ -222,8 +238,10 @@ class _ChooseUiScreenState extends ConsumerState<ChooseUiScreen> {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(10),
                       color: i == _currentIndex
-                          ? selected.accentColor
-                          : theme.colorScheme.outlineVariant,
+                          ? (isSmokeOnboarding ? inkBlack : selected.accentColor)
+                          : (isSmokeOnboarding
+                              ? const Color(0xFFD0CCC2)
+                              : theme.colorScheme.outlineVariant),
                     ),
                   ),
               ],
@@ -235,7 +253,8 @@ class _ChooseUiScreenState extends ConsumerState<ChooseUiScreen> {
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
-                backgroundColor: selected.accentColor,
+                backgroundColor:
+                    isSmokeOnboarding ? inkBlack : selected.accentColor,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 15),
                 shape: RoundedRectangleBorder(
@@ -259,6 +278,7 @@ class _ChooseUiScreenState extends ConsumerState<ChooseUiScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
 

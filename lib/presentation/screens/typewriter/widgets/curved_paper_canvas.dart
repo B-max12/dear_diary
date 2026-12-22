@@ -39,9 +39,14 @@ Path buildCurvedPaperPath({
 }) {
   final double w = size.width;
   final double h = size.height;
-  final double topInset = (w * 0.072).clamp(20.0, 42.0);
-  final double cornerRadius = (w * 0.068).clamp(20.0, 32.0);
-  final double taperBottomY = (railY + 26.0).clamp(paperTopY + 80.0, h);
+  final double safeTopY = math.min(paperTopY, h);
+  final double topInset = math.min(w * 0.25, (w * 0.072).clamp(12.0, 42.0));
+  final double cornerRadius = math.min(
+    math.max(0.0, (h - safeTopY) * 0.4),
+    (w * 0.068).clamp(12.0, 32.0),
+  );
+  final double lowerBound = math.min(h, safeTopY + 80.0);
+  final double taperBottomY = (railY + 26.0).clamp(lowerBound, h);
 
   final Path path = Path();
 
@@ -118,6 +123,7 @@ class CurvedPaperCanvas extends StatelessWidget {
     required this.isEmpty,
     this.paperShaderProgram,
     this.showPlaceholder = true,
+    this.paintText = true,
   });
 
   final TypewriterLayoutResult layout;
@@ -133,6 +139,7 @@ class CurvedPaperCanvas extends StatelessWidget {
   final bool isEmpty;
   final ui.FragmentProgram? paperShaderProgram;
   final bool showPlaceholder;
+  final bool paintText;
 
   @override
   Widget build(BuildContext context) {
@@ -154,6 +161,7 @@ class CurvedPaperCanvas extends StatelessWidget {
           isEmpty: isEmpty,
           paperShaderProgram: paperShaderProgram,
           showPlaceholder: showPlaceholder,
+          paintText: paintText,
         ),
         size: Size.infinite,
       ),
@@ -176,6 +184,7 @@ class CurvedPaperPainter extends CustomPainter {
     required this.isEmpty,
     this.paperShaderProgram,
     this.showPlaceholder = true,
+    this.paintText = true,
   });
 
   final TypewriterLayoutResult layout;
@@ -191,6 +200,7 @@ class CurvedPaperPainter extends CustomPainter {
   final bool isEmpty;
   final ui.FragmentProgram? paperShaderProgram;
   final bool showPlaceholder;
+  final bool paintText;
 
   static const double _speckleTileHeight = 520.0;
   static final List<_PaperSpeckle> _speckles = _generateSpeckles();
@@ -265,7 +275,9 @@ class CurvedPaperPainter extends CustomPainter {
     _paintScrollingSpeckles(canvas, size);
 
     // 3. Crisp carbon typewriter ink (clipped strictly above the guide rail).
-    _paintTypewriterText(canvas, size);
+    if (paintText) {
+      _paintTypewriterText(canvas, size);
+    }
 
     // 4. Subtle top cylindrical curvature vignette so upper lines curve smoothly
     //    backward into darkness over the platen drum.
@@ -362,9 +374,16 @@ class CurvedPaperPainter extends CustomPainter {
 
     // Conical upward tungsten spotlight beam.
     final double intensity = lampSettings.lightIntensity;
-    if (intensity > 0.001) {
+    if (intensity > 0.001 && railY > paperTopY) {
       canvas.save();
-      canvas.clipRect(Rect.fromLTWH(0, paperTopY, size.width, railY - paperTopY + 4));
+      canvas.clipRect(
+        Rect.fromLTWH(
+          0,
+          paperTopY,
+          size.width,
+          math.max(0.0, railY - paperTopY + 4),
+        ),
+      );
 
       final double beamAlphaScale =
           intensity * ui.lerpDouble(1.0, 0.34, daylightFactor)!;
@@ -544,7 +563,12 @@ class CurvedPaperPainter extends CustomPainter {
   }
 
   void _paintTopRollOffVignette(Canvas canvas, Size size) {
-    final double rollHeight = ((railY - paperTopY) * 0.36).clamp(40.0, 120.0);
+    final double maxRoll = math.max(0.0, math.min(120.0, size.height - paperTopY));
+    final double rollHeight = ((railY - paperTopY) * 0.36).clamp(
+      math.min(40.0, maxRoll),
+      maxRoll,
+    );
+    if (rollHeight <= 0.5) return;
     final Color shadowColor = Color.lerp(
       TypewriterTheme.studioBgTop,
       const Color(0xFF474139),
@@ -580,7 +604,8 @@ class CurvedPaperPainter extends CustomPainter {
         oldDelegate.effectiveScrollY != effectiveScrollY ||
         oldDelegate.isEmpty != isEmpty ||
         oldDelegate.paperShaderProgram != paperShaderProgram ||
-        oldDelegate.showPlaceholder != showPlaceholder;
+        oldDelegate.showPlaceholder != showPlaceholder ||
+        oldDelegate.paintText != paintText;
   }
 }
 

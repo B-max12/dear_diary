@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_quill/flutter_quill.dart';
@@ -8,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/localization/app_localizations.dart';
 import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme_engine/sanctuary_theme_provider.dart';
+import 'core/theme_engine/sanctuary_visual_scope.dart';
 import 'domain/entities/app_customizations.dart';
 import 'presentation/providers/customization_providers.dart';
 import 'presentation/providers/security_providers.dart';
@@ -28,6 +31,7 @@ class DearDiaryApp extends ConsumerStatefulWidget {
 class _DearDiaryAppState extends ConsumerState<DearDiaryApp>
     with WidgetsBindingObserver {
   int _consecutiveSlowFrames = 0;
+  final DateTime _startedAt = DateTime.now();
 
   @override
   void initState() {
@@ -44,18 +48,20 @@ class _DearDiaryAppState extends ConsumerState<DearDiaryApp>
     super.dispose();
   }
 
-  /// Automatically simplifies blur, glow, and ambient motion during sustained
-  /// frame drops when Lite Mode is set to Automatic (respects manual Off/On).
+  /// Automatically simplifies heavy blur and ambient glow during genuinely
+  /// sustained frame drops in release builds (never tripping during debug JIT
+  /// or initial cold startup, and never disabling hero animations).
   void _onFrameTimings(List<FrameTiming> timings) {
-    if (!mounted) return;
+    if (!mounted || kDebugMode) return;
+    if (DateTime.now().difference(_startedAt).inSeconds < 12) return;
     final custom = ref.read(appCustomizationsProvider);
     if (custom.liteMode != LiteModeSetting.auto || custom.autoLiteEngaged) {
       return;
     }
     for (final t in timings) {
-      if (t.totalSpan.inMilliseconds > 34) {
+      if (t.totalSpan.inMilliseconds > 50) {
         _consecutiveSlowFrames++;
-        if (_consecutiveSlowFrames >= 8) {
+        if (_consecutiveSlowFrames >= 24) {
           ref.read(appCustomizationsProvider.notifier).reportAutoLiteEngaged(true);
           return;
         }
@@ -116,16 +122,31 @@ class _DearDiaryAppState extends ConsumerState<DearDiaryApp>
     final themeMode = ref.watch(themeModeProvider);
     final vintageTheme = ref.watch(vintageThemeProvider);
     final custom = ref.watch(appCustomizationsProvider);
+    final activeSanctuaryId = ref.watch(activeSanctuaryIdProvider);
+    final activeSanctuaryDef = ref.watch(activeSanctuaryThemeProvider);
+
+    final baseLight = activeSanctuaryId.usesSanctuaryChrome
+        ? AppTheme.fromSanctuary(activeSanctuaryDef, brightness: Brightness.light)
+        : AppTheme.light(vintageTheme);
+    final baseDark = activeSanctuaryId.usesSanctuaryChrome
+        ? AppTheme.fromSanctuary(activeSanctuaryDef, brightness: Brightness.dark)
+        : AppTheme.dark(vintageTheme);
+
+    // Only apply user's Classic colorSeed override on Classic UI (so Storybook,
+    // Typewriter, Ethereal Glass, Jade Serenity & My World retain their exact
+    // curated palettes everywhere across all screens).
+    final effectiveSeed =
+        activeSanctuaryId.usesSanctuaryChrome ? null : custom.colorSeed;
 
     final lightTheme = _applyCustomizations(
-      AppTheme.light(vintageTheme),
-      custom.colorSeed,
+      baseLight,
+      effectiveSeed,
       custom.fontFamily.fontFamily,
       Brightness.light,
     );
     final darkTheme = _applyCustomizations(
-      AppTheme.dark(vintageTheme),
-      custom.colorSeed,
+      baseDark,
+      effectiveSeed,
       custom.fontFamily.fontFamily,
       Brightness.dark,
     );
@@ -142,13 +163,16 @@ class _DearDiaryAppState extends ConsumerState<DearDiaryApp>
       ),
       builder: (context, child) {
         final media = MediaQuery.of(context);
-        return Directionality(
-          textDirection: AppLocalizations.directionFor(custom.localeCode),
-          child: MediaQuery(
-            data: media.copyWith(
-              textScaler: TextScaler.linear(custom.fontScale.factor),
+        return SanctuaryVisualScope(
+          themeId: activeSanctuaryId,
+          child: Directionality(
+            textDirection: AppLocalizations.directionFor(custom.localeCode),
+            child: MediaQuery(
+              data: media.copyWith(
+                textScaler: TextScaler.linear(custom.fontScale.factor),
+              ),
+              child: child ?? const SizedBox.shrink(),
             ),
-            child: child ?? const SizedBox.shrink(),
           ),
         );
       },

@@ -14,8 +14,11 @@ final appCustomizationsProvider =
 );
 
 class AppCustomizationsNotifier extends Notifier<AppCustomizations> {
+  bool _hasExplicitUpdate = false;
+
   @override
   AppCustomizations build() {
+    _hasExplicitUpdate = false;
     _loadFromPrefs();
     return const AppCustomizations();
   }
@@ -23,14 +26,18 @@ class AppCustomizationsNotifier extends Notifier<AppCustomizations> {
   Future<void> _loadFromPrefs() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (_hasExplicitUpdate) return;
       final raw = prefs.getString(_kCustomizationsPrefsKey);
-      if (raw == null || raw.trim().isEmpty) return;
+      if (raw == null || raw.trim().isEmpty || _hasExplicitUpdate) return;
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      state = AppCustomizations.fromJson(decoded);
+      if (!_hasExplicitUpdate) {
+        state = AppCustomizations.fromJson(decoded);
+      }
     } catch (_) {}
   }
 
   Future<void> _save(AppCustomizations next) async {
+    _hasExplicitUpdate = true;
     state = next;
     try {
       final prefs = await SharedPreferences.getInstance();

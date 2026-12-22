@@ -66,9 +66,22 @@ class GoogleDriveBackupService {
     'dear_diary_smart_reminders_v1',
     'dear_diary_default_seal_design',
     'dear_diary_seal_collection',
+    'dear_diary.my_world_config.v1',
+    'dear_diary.sanctuary_atmosphere.v1',
+    'dear_diary.bunbun_room_pref.v1',
+    'dear_diary.study_buddy_session.v1',
+    'dear_diary.gratitude_jar_palette.v1',
     'app_theme_mode',
     'app_vintage_theme_type',
   };
+
+  static const _portableBoolPreferences = {
+    'dear_diary.gratitude_jar_sound_enabled.v1',
+    'dear_diary.bunbun_sound_enabled.v1',
+  };
+
+  static const String _favoritesPrefKey = 'dear_diary.favorite_entries.v1';
+  static const String _jar75FlourishPrefix = 'dear_diary.jar_75_flourish.';
 
   static const String _localProfilePrefKey = 'dear_diary.local_profile';
   static const String _footstepsPrefKey = 'dear_diary_footsteps';
@@ -154,6 +167,7 @@ class GoogleDriveBackupService {
     if (includeMedia) {
       for (final name in _mediaNames(payload['tables']['media'])) {
         final file = File('${docs.path}/media/$name');
+        if (!await file.exists()) continue;
         final digest = (await sha256.bind(file.openRead()).first).toString();
         final remote = await api.files.create(
           drive.File()
@@ -307,6 +321,29 @@ class GoogleDriveBackupService {
         if (prefs.getString(key) case final val?) key: val,
     };
 
+    // Include portable boolean preferences & Gratitude Jar 75% milestone flags.
+    final portableBools = <String, bool>{
+      for (final key in _portableBoolPreferences)
+        if (prefs.getBool(key) case final val?) key: val,
+    };
+    final ownedJarIds = {
+      for (final row in keepsakes['gratitude_jars.json'] as List? ?? const [])
+        if (row is Map && row['id'] is String) row['id'] as String,
+    };
+    for (final jarId in ownedJarIds) {
+      final key = '$_jar75FlourishPrefix$jarId';
+      if (prefs.getBool(key) case final val?) {
+        portableBools[key] = val;
+      }
+    }
+
+    // Include favorited entry IDs scoped strictly to owned entries.
+    final rawFavorites = prefs.getStringList(_favoritesPrefKey);
+    final favoriteEntries = rawFavorites
+        ?.where(ownedEntryIds.contains)
+        .toSet()
+        .toList();
+
     // Include wax-seal stamps scoped strictly to owned entries & letters.
     final stamps = <String, String>{};
     for (final id in ownedEntryIds) {
@@ -355,6 +392,9 @@ class GoogleDriveBackupService {
       'keepsakes': keepsakes,
       if (relationships != null) 'relationships': relationships,
       'prefs': portablePrefs,
+      if (portableBools.isNotEmpty) 'boolPrefs': portableBools,
+      if (favoriteEntries != null && favoriteEntries.isNotEmpty)
+        'favoriteEntries': favoriteEntries,
       if (stamps.isNotEmpty) 'stamps': stamps,
       if (footsteps != null) 'footsteps': footsteps,
       if (localProfile != null) 'localProfile': localProfile,
@@ -652,6 +692,26 @@ class GoogleDriveBackupService {
       if (portable[key] is String) {
         await prefs.setString(key, portable[key] as String);
       }
+    }
+
+    // Restore portable booleans & Gratitude Jar 75% milestone flags.
+    final boolPrefs = snapshot['boolPrefs'] as Map<String, dynamic>? ?? {};
+    for (final entry in boolPrefs.entries) {
+      if ((_portableBoolPreferences.contains(entry.key) ||
+              entry.key.startsWith(_jar75FlourishPrefix)) &&
+          entry.value is bool) {
+        await prefs.setBool(entry.key, entry.value as bool);
+      }
+    }
+
+    // Restore favorited entries (merging cleanly with existing favorites).
+    if (snapshot['favoriteEntries'] is List) {
+      final mergedFavs = <String>{
+        ...(prefs.getStringList(_favoritesPrefKey) ?? const <String>[]),
+        for (final id in snapshot['favoriteEntries'] as List<dynamic>)
+          if (id is String && id.isNotEmpty) id,
+      };
+      await prefs.setStringList(_favoritesPrefKey, mergedFavs.toList());
     }
 
     // Restore wax-seal stamps on entries & letters.

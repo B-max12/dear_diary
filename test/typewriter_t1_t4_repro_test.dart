@@ -265,19 +265,27 @@ void main() {
           expect(tester.takeException(), isNull,
               reason: 'No overflow allowed for $scenario');
 
-          final galleryRect = tester.getRect(find.byKey(const Key('editor_tool_gallery')));
-          final cameraRect = tester.getRect(find.byKey(const Key('editor_tool_camera')));
+          // Ensure Classic rich-text bar is visible and verify left-corner buttons stay in bounds
+          final richToggle = find.byKey(const Key('editor_rich_text_toggle'));
+          if (find.byKey(const Key('editor_rich_text_bar')).evaluate().isEmpty &&
+              richToggle.evaluate().isNotEmpty) {
+            await tester.tap(richToggle);
+            await tester.pump(const Duration(milliseconds: 60));
+          }
+
+          final stampRect = tester.getRect(find.byKey(const Key('editor_rich_stamp')));
+          final locRect = tester.getRect(find.byKey(const Key('editor_rich_location')));
           final backRect = tester.getRect(find.byKey(const Key('editor_back_button')));
           final saveRect = tester.getRect(find.byKey(const Key('editor_save_button')));
 
           // Both left-corner tool buttons strictly inside screen bounds & non-overlapping
-          for (final r in [galleryRect, cameraRect, backRect, saveRect]) {
+          for (final r in [stampRect, locRect, backRect, saveRect]) {
             expect(r.left, greaterThanOrEqualTo(0.0));
             expect(r.right, lessThanOrEqualTo(scenario.size.width + 0.5));
             expect(r.top, greaterThanOrEqualTo(0.0));
             expect(r.bottom, lessThanOrEqualTo(scenario.size.height + 0.5));
           }
-          expect(galleryRect.overlaps(cameraRect), isFalse);
+          expect(stampRect.overlaps(locRect), isFalse);
           expect(backRect.overlaps(saveRect), isFalse);
         }
         await tester.binding.setSurfaceSize(null);

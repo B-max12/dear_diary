@@ -102,6 +102,10 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
       firstDate: DateTime(1920, 1, 1),
       lastDate: now,
       helpText: 'Select Your Birthday',
+      builder: (ctx, child) => Theme(
+        data: _buildSmokeWhiteTheme(Theme.of(ctx)),
+        child: child ?? const SizedBox.shrink(),
+      ),
     );
     if (picked != null && mounted) {
       AppHaptics.selection();
@@ -171,40 +175,154 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Terms & Conditions',
-                style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
+      backgroundColor: const Color(0xFFF5F4F0),
+      builder: (ctx) => Theme(
+        data: _buildSmokeWhiteTheme(Theme.of(ctx)),
+        child: Builder(
+          builder: (themedCtx) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Terms & Conditions',
+                    style: Theme.of(themedCtx).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    '• Your diary entries, photos, voice notes, birthday, and profile are stored locally on your device first.\n\n'
+                    '• Cloud backups to Google Drive or encrypted E2EE Vault exports happen only when you explicitly trigger them.\n\n'
+                    '• Dear Diary never sells or reads your private journal. You stay in complete ownership and control of your memories.',
+                    style: Theme.of(themedCtx).textTheme.bodyMedium?.copyWith(height: 1.5),
+                  ),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () {
+                        setState(() => _agreedToTerms = true);
+                        Navigator.pop(ctx);
+                      },
+                      child: const Text('Agree & Close'),
                     ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 12),
-              Text(
-                '• Your diary entries, photos, voice notes, birthday, and profile are stored locally on your device first.\n\n'
-                '• Cloud backups to Google Drive or encrypted E2EE Vault exports happen only when you explicitly trigger them.\n\n'
-                '• Dear Diary never sells or reads your private journal. You stay in complete ownership and control of your memories.',
-                style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(height: 1.5),
-              ),
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () {
-                    setState(() => _agreedToTerms = true);
-                    Navigator.pop(ctx);
-                  },
-                  child: const Text('Agree & Close'),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// Smoke-white editorial Dear Diary theme with solid ink-black buttons used
+  /// across all 4 onboarding screens regardless of system dark mode.
+  static ThemeData _buildSmokeWhiteTheme(ThemeData base) {
+    const smokeBg = Color(0xFFF5F4F0);
+    const surfaceWhite = Color(0xFFFFFFFF);
+    const surfaceTint = Color(0xFFECEAE4);
+    const inkBlack = Color(0xFF141414);
+    const inkMuted = Color(0xFF52504B);
+    const borderSoft = Color(0xFFD8D4CA);
+
+    final scheme = ColorScheme.light(
+      primary: inkBlack,
+      onPrimary: Colors.white,
+      secondary: const Color(0xFF2C2A27),
+      onSecondary: Colors.white,
+      surface: surfaceWhite,
+      surfaceContainerHighest: surfaceTint,
+      surfaceContainerHigh: surfaceWhite,
+      surfaceContainer: surfaceTint,
+      onSurface: inkBlack,
+      onSurfaceVariant: inkMuted,
+      outline: borderSoft,
+      outlineVariant: borderSoft,
+      primaryContainer: const Color(0xFFE7E4DC),
+      onPrimaryContainer: inkBlack,
+    );
+
+    final textTheme = base.textTheme
+        .apply(bodyColor: inkBlack, displayColor: inkBlack)
+        .copyWith(
+          headlineSmall: base.textTheme.headlineSmall?.copyWith(
+            fontFamily: 'serif',
+            color: inkBlack,
+            fontWeight: FontWeight.w800,
+          ),
+          titleLarge: base.textTheme.titleLarge?.copyWith(
+            fontFamily: 'serif',
+            color: inkBlack,
+            fontWeight: FontWeight.w700,
+          ),
+          bodySmall: base.textTheme.bodySmall?.copyWith(color: inkMuted),
+        );
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.light,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: smokeBg,
+      textTheme: textTheme,
+      dividerColor: borderSoft,
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return inkBlack;
+          return Colors.transparent;
+        }),
+        checkColor: const WidgetStatePropertyAll(Colors.white),
+        side: const BorderSide(color: inkBlack, width: 1.5),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: surfaceWhite,
+        hintStyle: const TextStyle(color: inkMuted),
+        labelStyle: const TextStyle(color: inkMuted),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: borderSoft),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: borderSoft),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: inkBlack, width: 1.6),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: inkBlack,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: const Color(0x45141414),
+          disabledForegroundColor: Colors.white70,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: inkBlack,
+          backgroundColor: surfaceWhite,
+          side: const BorderSide(color: inkBlack, width: 1.2),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: inkBlack),
+      ),
+      dropdownMenuTheme: const DropdownMenuThemeData(
+        textStyle: TextStyle(color: inkBlack),
       ),
     );
   }
@@ -214,54 +332,58 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
     final user = ref.watch(sessionProvider).value;
     _prefillIfNeeded(user);
 
-    final theme = Theme.of(context);
+    final theme = _buildSmokeWhiteTheme(Theme.of(context));
 
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            // ── Top 4-Step Progress Bar ──────────────────────────
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-              child: Row(
-                children: [
-                  for (var i = 0; i < 4; i++)
-                    Expanded(
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 240),
-                        height: 4.5,
-                        margin: EdgeInsets.only(right: i < 3 ? 6 : 0),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
-                          color: i <= _step
-                              ? theme.colorScheme.primary
-                              : theme.colorScheme.outlineVariant
-                                  .withValues(alpha: 0.45),
+    return Theme(
+      data: theme,
+      child: Scaffold(
+        key: const Key('onboarding_smoke_white_scaffold'),
+        backgroundColor: const Color(0xFFF5F4F0),
+        body: SafeArea(
+          child: Column(
+            children: [
+              // ── Top 4-Step Progress Bar ──────────────────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < 4; i++)
+                      Expanded(
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 240),
+                          height: 4.5,
+                          margin: EdgeInsets.only(right: i < 3 ? 6 : 0),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            color: i <= _step
+                                ? const Color(0xFF141414)
+                                : const Color(0xFFD8D4CA),
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
 
-            // ── 4 Onboarding Pages ───────────────────────────────
-            Expanded(
-              child: PageView(
-                controller: _pageController,
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                  _buildScreen1Welcome(theme),
-                  _buildScreen2BirthdayGender(theme),
-                  _buildScreen3Profile(theme),
-                  ChooseUiScreen(
-                    isOnboarding: true,
-                    onBack: () => _goToStep(2),
-                    onComplete: () => context.go(RouteNames.today),
-                  ),
-                ],
+              // ── 4 Onboarding Pages ───────────────────────────────
+              Expanded(
+                child: PageView(
+                  controller: _pageController,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [
+                    _buildScreen1Welcome(theme),
+                    _buildScreen2BirthdayGender(theme),
+                    _buildScreen3Profile(theme),
+                    ChooseUiScreen(
+                      isOnboarding: true,
+                      onBack: () => _goToStep(2),
+                      onComplete: () => context.go(RouteNames.today),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -496,10 +618,10 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
                   ),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(20),
-                    gradient: LinearGradient(
+                    gradient: const LinearGradient(
                       colors: [
-                        theme.colorScheme.primary,
-                        const Color(0xFF6D28D9),
+                        Color(0xFF141414),
+                        Color(0xFF34312C),
                       ],
                     ),
                   ),
@@ -592,6 +714,7 @@ class _OnboardingFlowScreenState extends ConsumerState<OnboardingFlowScreen> {
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
             initialValue: _selectedGender,
+            dropdownColor: Colors.white,
             decoration: InputDecoration(
               hintText: 'Choose your gender...',
               prefixIcon: const Icon(Icons.person_outline_rounded),

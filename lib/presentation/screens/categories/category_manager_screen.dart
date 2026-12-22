@@ -8,6 +8,7 @@ import '../../../domain/entities/category.dart';
 import '../../../domain/entities/mood.dart';
 import '../../providers/diary_screen_providers.dart';
 import '../../providers/lookup_providers.dart';
+import '../../widgets/storypad_emoji_icon.dart';
 
 /// Manage custom categories & moods (Task 07).
 ///
@@ -142,8 +143,10 @@ class _CategoryManagerScreenState
                         itemBuilder: (context, index) {
                           final mood = list[index];
                           return ListTile(
-                            leading: Text(mood.icon,
-                                style: const TextStyle(fontSize: 20)),
+                            leading: AnimatedStoryPadEmoji(
+                              emoji: mood.icon,
+                              size: 32,
+                            ),
                             title: Text(mood.name),
                             subtitle: Text(
                               mood.isDefault ? 'Default' : 'Custom',
@@ -487,7 +490,7 @@ class _MoodDialogState extends State<_MoodDialog> {
               children: [
                 for (final emoji in MoodEmojis.presets)
                   ChoiceChip(
-                    label: Text(emoji),
+                    label: AnimatedStoryPadEmoji(emoji: emoji, size: 24),
                     selected: _icon == emoji,
                     showCheckmark: false,
                     onSelected: (_) => setState(() => _icon = emoji),

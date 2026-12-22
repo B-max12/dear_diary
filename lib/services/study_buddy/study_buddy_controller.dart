@@ -21,6 +21,7 @@ class SystemStudyBuddyClock implements StudyBuddyClock {
   }
 
   static final Stopwatch _stopwatch = Stopwatch()..start();
+  static final String processOriginId = AppUuid.generate();
 
   @override
   DateTime nowWall() => DateTime.now().toUtc();
@@ -80,6 +81,9 @@ class StudyBuddyNotifier extends Notifier<StudyBuddySession> {
 
   static const String prefsKey = 'dear_diary.study_buddy_session.v1';
 
+  /// Interval in seconds between BunBun's autonomous random break activity switches.
+  static const int breakActivityRotateIntervalSeconds = 25;
+
   final StudyBuddyClock _clock;
   final StudyBuddyAlertBridge _alertBridge;
   final math.Random _random;
@@ -88,6 +92,7 @@ class StudyBuddyNotifier extends Notifier<StudyBuddySession> {
   Timer? _uiTimer;
   bool _startingGuard = false;
   bool _hydrated = false;
+  int _lastBreakRotationSlot = 0;
 
   @override
   StudyBuddySession build() {
@@ -108,8 +113,25 @@ class StudyBuddyNotifier extends Notifier<StudyBuddySession> {
       final saved = StudyBuddySession.tryParse(prefs.getString(prefsKey));
       if (saved != null) {
         state = saved;
+        if (saved.state == StudyBuddyState.breakTime &&
+            saved.breakWallDeadlineEpochMs != null) {
+          final remMs = saved.breakWallDeadlineEpochMs! -
+              _clock.nowWall().millisecondsSinceEpoch;
+          final remSec = (remMs / 1000)
+              .ceil()
+              .clamp(0, StudyBuddySession.defaultBreakDurationSeconds);
+          final elapsedSec =
+              StudyBuddySession.defaultBreakDurationSeconds - remSec;
+          _lastBreakRotationSlot =
+              elapsedSec ~/ breakActivityRotateIntervalSeconds;
+        } else {
+          _lastBreakRotationSlot = 0;
+        }
         await reconcileNow();
-        if (state.state == StudyBuddyState.running) {
+        if (state.state == StudyBuddyState.running ||
+            (state.state == StudyBuddyState.breakTime &&
+                state.breakWallDeadlineEpochMs != null &&
+                !state.breakExpired)) {
           _ensureUiTicker();
         }
       }
@@ -209,6 +231,9 @@ class StudyBuddyNotifier extends Notifier<StudyBuddySession> {
         segmentStartedMonotonicMs: nowMono,
         monotonicDeadlineMs: monoDeadline,
         wallDeadlineEpochMs: wallDeadline,
+        clockOriginId: _clock is SystemStudyBuddyClock
+            ? SystemStudyBuddyClock.processOriginId
+            : null,
         highFiveAwarded: false,
         highFiveTapped: false,
         completionRecorded: false,
@@ -234,7 +259,11 @@ class StudyBuddyNotifier extends Notifier<StudyBuddySession> {
     final monoDeadline = s.monotonicDeadlineMs;
     final wallDeadline = s.wallDeadlineEpochMs;
 
-    final sameBootValid = startMono != null &&
+    final sameOrigin = _clock is! SystemStudyBuddyClock ||
+        s.clockOriginId == null ||
+        s.clockOriginId == SystemStudyBuddyClock.processOriginId;
+    final sameBootValid = sameOrigin &&
+        startMono != null &&
         monoDeadline != null &&
         nowMono >= startMono;
     if (sameBootValid) {
@@ -250,6 +279,43 @@ class StudyBuddyNotifier extends Notifier<StudyBuddySession> {
   /// screen resume, process recreation, reboot, or duplicate callbacks).
   Future<void> reconcileNow() async {
     final current = state;
+    if (current.state == StudyBuddyState.breakTime) {
+      final breakDeadline = current.breakWallDeadlineEpochMs;
+      if (breakDeadline == null || current.breakExpired) return;
+      final remMs = breakDeadline - _clock.nowWall().millisecondsSinceEpoch;
+      if (remMs <= 0) {
+        _stopUiTicker();
+        await _persist(
+          current.copyWith(
+            breakRemainingSeconds: 0,
+            breakExpired: true,
+          ),
+        );
+      } else {
+        final remSec = (remMs / 1000).ceil().clamp(
+              1,
+              StudyBuddySession.defaultBreakDurationSeconds,
+            );
+        final elapsedSec =
+            StudyBuddySession.defaultBreakDurationSeconds - remSec;
+        final rotationSlot = elapsedSec ~/ breakActivityRotateIntervalSeconds;
+        if (rotationSlot > _lastBreakRotationSlot) {
+          _lastBreakRotationSlot = rotationSlot;
+          final nextActivity = _pickRandomBreakActivity(
+            excluding: current.breakActivity,
+          );
+          await _persist(
+            current.copyWith(
+              breakRemainingSeconds: remSec,
+              breakActivity: nextActivity,
+            ),
+          );
+        } else if (remSec != current.breakRemainingSeconds) {
+          state = current.copyWith(breakRemainingSeconds: remSec);
+        }
+      }
+      return;
+    }
     if (current.state != StudyBuddyState.running) return;
     if (current.completionRecorded) {
       _stopUiTicker();
@@ -358,6 +424,9 @@ class StudyBuddyNotifier extends Notifier<StudyBuddySession> {
         segmentStartedMonotonicMs: nowMono,
         monotonicDeadlineMs: monoDeadline,
         wallDeadlineEpochMs: wallDeadline,
+        clockOriginId: _clock is SystemStudyBuddyClock
+            ? SystemStudyBuddyClock.processOriginId
+            : null,
         alertScheduled: alertRes.scheduled,
         alertStatusNote: alertRes.note,
       ),
@@ -390,20 +459,51 @@ class StudyBuddyNotifier extends Notifier<StudyBuddySession> {
     await _persist(state.copyWith(highFiveTapped: true));
   }
 
+  BunBunBreakActivity _pickRandomBreakActivity({
+    BunBunBreakActivity? excluding,
+  }) {
+    final pool = BunBunBreakActivity.values
+        .where((a) => a != excluding)
+        .toList(growable: false);
+    if (pool.isEmpty) return BunBunBreakActivity.justRelaxing;
+    return pool[_random.nextInt(pool.length)];
+  }
+
   /// Starts a break where BunBun independently picks a random local activity
-  /// and keeps that exact choice through rotation, navigation, and resume.
+  /// and automatically rotates to a new random activity over time.
+  /// Tracks a separate 5-minute break countdown (zero focus credit).
   Future<void> startBreak() async {
     if (state.isActiveSession) return;
-    final chosen = BunBunBreakActivity
-        .values[_random.nextInt(BunBunBreakActivity.values.length)];
+    _lastBreakRotationSlot = 0;
+    final chosen = _pickRandomBreakActivity();
+    final breakDeadline = _clock.nowWall().millisecondsSinceEpoch +
+        StudyBuddySession.defaultBreakDurationSeconds * 1000;
     await _persist(
       state.copyWith(
         state: StudyBuddyState.breakTime,
         breakActivity: chosen,
+        breakWallDeadlineEpochMs: breakDeadline,
+        breakRemainingSeconds: StudyBuddySession.defaultBreakDurationSeconds,
+        breakExpired: false,
         clearDeadlines: true,
         alertScheduled: false,
       ),
     );
+    _ensureUiTicker();
+  }
+
+  /// Rotates BunBun immediately to a different random break activity.
+  Future<void> rotateBreakActivityRandomly() async {
+    if (state.state != StudyBuddyState.breakTime) return;
+    final next = _pickRandomBreakActivity(excluding: state.breakActivity);
+    await _persist(state.copyWith(breakActivity: next));
+  }
+
+  /// Persists a user-selected break activity chip while in [StudyBuddyState.breakTime].
+  Future<void> selectBreakActivity(BunBunBreakActivity activity) async {
+    if (state.state != StudyBuddyState.breakTime) return;
+    if (state.breakActivity == activity) return;
+    await _persist(state.copyWith(breakActivity: activity));
   }
 
   Future<void> startAnotherSession() async {

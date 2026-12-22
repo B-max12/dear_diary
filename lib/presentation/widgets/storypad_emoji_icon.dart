@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme_engine/sanctuary_theme_id.dart';
+import '../../core/theme_engine/sanctuary_visual_scope.dart';
+
 /// Maps Unicode emojis (and StoryPad feeling keys) to the 50 high-resolution
 /// illustrated StoryPad `assets/emoji-64/*.png` sprites, and renders them with
 /// an interactive spring-bounce & subtle breathing animation.
@@ -66,16 +69,46 @@ class StoryPadEmojiCatalog {
     '😷': 'assets/emoji-64/face-with-medical-mask-64x64-1395570.png',
     '🤒': 'assets/emoji-64/face-with-head-bandage-64x64-1395563.png',
     '🤕': 'assets/emoji-64/face-with-head-bandage-64x64-1395563.png',
+    // Default lookup mood symbols mapped to matching 50-pack artwork
+    '❤️': 'assets/emoji-64/smiling-face-with-hearts-64x64-1395545.png',
+    '❤': 'assets/emoji-64/smiling-face-with-hearts-64x64-1395545.png',
+    '✨': 'assets/emoji-64/smiling-face-with-halo-64x64-1395582.png',
+    '😌': 'assets/emoji-64/smiling-face-with-smiling-eyes-64x64-1395594.png',
+    '🙏': 'assets/emoji-64/smiling-face-with-halo-64x64-1395582.png',
+    '🎉': 'assets/emoji-64/star-struck-64x64-1395565.png',
+    '💪': 'assets/emoji-64/smiling-face-with-sunglasses-64x64-1395549.png',
+    '🌸': 'assets/emoji-64/slightly-smiling-face-64x64-1395552.png',
+    '🔥': 'assets/emoji-64/star-struck-64x64-1395565.png',
+    '💭': 'assets/emoji-64/face-with-raised-eyebrow-64x64-1395571.png',
+    '🌧️': 'assets/emoji-64/downcast-face-with-sweat-64x64-1395586.png',
   };
 
-  static String? assetFor(String emojiOrKey) {
-    return emojiToAsset[emojiOrKey.trim()];
+  static String? assetFor(
+    String emojiOrKey, {
+    SanctuaryThemeId themeId = SanctuaryThemeId.classic,
+  }) {
+    final base = emojiToAsset[emojiOrKey.trim()];
+    if (base == null) return null;
+    if (themeId == SanctuaryThemeId.classic ||
+        !base.startsWith('assets/emoji-64/')) {
+      return base;
+    }
+    final folder = switch (themeId) {
+      SanctuaryThemeId.etherealGlass => 'assets/themed_moods/eg',
+      SanctuaryThemeId.jadeSerenity => 'assets/themed_moods/js',
+      SanctuaryThemeId.myWorld => 'assets/themed_moods/mw',
+      SanctuaryThemeId.storybook => 'assets/themed_moods/sb',
+      SanctuaryThemeId.typewriter => 'assets/themed_moods/tw',
+      SanctuaryThemeId.classic => 'assets/emoji-64',
+    };
+    final filename = base.substring('assets/emoji-64/'.length);
+    return '$folder/$filename';
   }
 }
 
-/// Interactive, animated emoji/icon widget that renders StoryPad's illustrated
-/// 64×64 PNG emoji when available (falling back to crisp text emoji) with a
-/// playful spring bounce on mount and tap.
+/// Interactive, animated emoji/icon widget that renders the active UI theme's
+/// 50 illustrated mood PNG sprites (falling back to Classic `assets/emoji-64/`
+/// and crisp Unicode emoji) with a playful spring bounce on mount and tap.
 class AnimatedStoryPadEmoji extends StatefulWidget {
   const AnimatedStoryPadEmoji({
     super.key,
@@ -83,12 +116,14 @@ class AnimatedStoryPadEmoji extends StatefulWidget {
     this.size = 24.0,
     this.interactive = false,
     this.onTap,
+    this.themeId,
   });
 
   final String emoji;
   final double size;
   final bool interactive;
   final VoidCallback? onTap;
+  final SanctuaryThemeId? themeId;
 
   @override
   State<AnimatedStoryPadEmoji> createState() => _AnimatedStoryPadEmojiState();
@@ -135,8 +170,14 @@ class _AnimatedStoryPadEmojiState extends State<AnimatedStoryPadEmoji>
 
   @override
   Widget build(BuildContext context) {
-    final asset = StoryPadEmojiCatalog.assetFor(widget.emoji);
-    final child = ScaleTransition(
+    final resolvedTheme =
+        SanctuaryVisualScope.resolveThemeId(context, override: widget.themeId);
+    final asset =
+        StoryPadEmojiCatalog.assetFor(widget.emoji, themeId: resolvedTheme);
+    final fallbackClassic = StoryPadEmojiCatalog.assetFor(widget.emoji);
+    final child = Semantics(
+      label: widget.emoji,
+      child: ScaleTransition(
       scale: _scale,
       child: asset != null
           ? Image.asset(
@@ -144,15 +185,30 @@ class _AnimatedStoryPadEmojiState extends State<AnimatedStoryPadEmoji>
               width: widget.size,
               height: widget.size,
               filterQuality: FilterQuality.medium,
-              errorBuilder: (_, __, ___) => Text(
-                widget.emoji,
-                style: TextStyle(fontSize: widget.size * 0.85),
-              ),
+              errorBuilder: (_, __, ___) {
+                if (fallbackClassic != null && fallbackClassic != asset) {
+                  return Image.asset(
+                    fallbackClassic,
+                    width: widget.size,
+                    height: widget.size,
+                    filterQuality: FilterQuality.medium,
+                    errorBuilder: (_, __, ___) => Text(
+                      widget.emoji,
+                      style: TextStyle(fontSize: widget.size * 0.85),
+                    ),
+                  );
+                }
+                return Text(
+                  widget.emoji,
+                  style: TextStyle(fontSize: widget.size * 0.85),
+                );
+              },
             )
           : Text(
               widget.emoji,
               style: TextStyle(fontSize: widget.size * 0.85),
             ),
+      ),
     );
 
     if (!widget.interactive && widget.onTap == null) {

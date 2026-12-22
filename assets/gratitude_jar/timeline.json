@@ -1,0 +1,79 @@
+{
+  "unit": "ms",
+  "duration": 5500,
+  "segments": [
+    {
+      "id": "ink",
+      "start": 0,
+      "end": 250
+    },
+    {
+      "id": "roll",
+      "start": 250,
+      "end": 1150
+    },
+    {
+      "id": "tie",
+      "start": 1150,
+      "end": 2000
+    },
+    {
+      "id": "prepare",
+      "start": 2000,
+      "end": 2350
+    },
+    {
+      "id": "open",
+      "start": 2350,
+      "end": 3100
+    },
+    {
+      "id": "align",
+      "start": 3100,
+      "end": 3550
+    },
+    {
+      "id": "drop",
+      "start": 3550,
+      "end": 4200
+    },
+    {
+      "id": "close",
+      "start": 4200,
+      "end": 4900
+    },
+    {
+      "id": "confirm",
+      "start": 4900,
+      "end": 5500
+    }
+  ],
+  "cues": {
+    "paper_lift": 0,
+    "paper_roll": 250,
+    "ribbon_slide": 1150,
+    "ribbon_knot": 1740,
+    "lid_twist": 2350,
+    "lid_release": 2670,
+    "paper_fall": 3550,
+    "paper_land": 3960,
+    "lid_seat": 4480,
+    "lid_close": 4560,
+    "kept": 4880
+  },
+  "world": {
+    "preview": [
+      450,
+      800
+    ],
+    "jarScale": 0.63,
+    "jarAnchor": [
+      225,
+      366
+    ],
+    "scrollWidth": 204,
+    "lipY": 81,
+    "bodyFloorY": 494,
+    "coordinateSpace": "Same as sprites.json. Already converted to preview design units."
+  }
+}
