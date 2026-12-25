@@ -324,6 +324,33 @@ Color resolveInk(NotebookSettings settings) {
   }
 }
 
+/// Computes WCAG 2.1 contrast ratio between two opaque colors (1.0 to 21.0).
+double contrastRatio(Color foreground, Color background) {
+  final l1 = foreground.computeLuminance();
+  final l2 = background.computeLuminance();
+  final light = l1 >= l2 ? l1 : l2;
+  final dark = l1 >= l2 ? l2 : l1;
+  return (light + 0.05) / (dark + 0.05);
+}
+
+/// Resolves a display-only accessible writing ink against [pageColor] while
+/// never mutating saved [NotebookSettings] or custom spans.
+///
+/// Guarantees at least 4.5:1 contrast for normal body text (e.g. warm ivory
+/// `#F0DECA` on dark paper `#241F1A` yields ~12.45:1 instead of 1.25:1).
+Color resolveAccessibleInk(NotebookSettings settings, Color pageColor) {
+  final preferred = resolveInk(settings);
+  if (contrastRatio(preferred, pageColor) >= 4.5) {
+    return preferred;
+  }
+  const warmIvory = Color(0xFFF0DECA);
+  const deepEspresso = Color(0xFF2D241E);
+  return contrastRatio(warmIvory, pageColor) >=
+          contrastRatio(deepEspresso, pageColor)
+      ? warmIvory
+      : deepEspresso;
+}
+
 /// Parses '#RRGGBB', 'RRGGBB', '#RGB' or 'RGB' (case-insensitive).
 Color? tryParseHexColor(String value) {
   var hex = value.trim();

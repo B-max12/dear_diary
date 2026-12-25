@@ -1,122 +1,93 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/utils/date_format.dart';
 import '../../services/security/stamp_service.dart';
-import '../engine/wax_seal_3d_painter.dart';
+import '../engine/wax_seal_studio_renderer.dart';
+import '../providers/customization_providers.dart';
 
-/// Decorative wax seal stamp badge displayed at the bottom of a sealed entry or letter.
-class WaxSealStampBadge extends StatelessWidget {
+/// Refined Wax Studio seal treatment displayed cleanly beneath the last line
+/// of a sealed diary entry or private letter (`reference/Wax-Studio.jpg`).
+///
+/// Renders the exact immutable [StampData.design] snapshot (shape, motif,
+/// border, wax pigment, finish, underlay, patina, monogram or custom sign)
+/// centered between fine hairline rules with one localized stamp timestamp.
+class WaxSealStampBadge extends ConsumerWidget {
   const WaxSealStampBadge({
     super.key,
     required this.stampData,
+    this.sealSize = 112,
   });
 
   final StampData stampData;
+  final double sealSize;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final custom = ref.watch(appCustomizationsProvider);
+    final liteMode = custom.effectiveLiteMode;
 
-    SealMotif motif = SealMotif.quillInk;
-    try {
-      motif = SealMotif.values.byName(stampData.motif);
-    } catch (_) {}
+    final ruleColor = isDark
+        ? const Color(0xFF80603F)
+        : const Color(0xFFA68966).withValues(alpha: 0.72);
+    final flareColor = isDark
+        ? const Color(0xFFEFC587)
+        : const Color(0xFFB47832);
+    final captionColor = isDark
+        ? const Color(0xFFE5C69D)
+        : const Color(0xFF6B543E);
 
-    WaxColor color = WaxColor.crimson;
-    try {
-      color = WaxColor.all.firstWhere(
-        (c) => c.name.toLowerCase() == stampData.waxColor.toLowerCase(),
-        orElse: () => WaxColor.crimson,
-      );
-    } catch (_) {}
+    final timestamp =
+        'Sealed on ${DiaryDateFormat.shortDate(stampData.stampedAt)} at ${DiaryDateFormat.time(stampData.stampedAt)}';
 
-    final design = SealDesign(
-      shape: SealShape.circle,
-      motif: motif,
-      border: SealBorder.ropeTwist,
-      waxColor: color,
-      initialsText: stampData.initials,
-    );
-
-    final goldColor = isDark ? const Color(0xFFD4AF37) : const Color(0xFFB45309);
-    final cardBg = isDark
-        ? const Color(0xFF1C1917).withValues(alpha: 0.8)
-        : const Color(0xFFFFFDF5);
-
-    return Center(
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-        padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
-        decoration: BoxDecoration(
-          color: cardBg,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: goldColor.withValues(alpha: 0.35),
-            width: 1.5,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
-              blurRadius: 16,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+    return Semantics(
+      label: timestamp,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: 100,
-              height: 100,
-              child: CustomPaint(
-                painter: WaxSeal3DPainter(
-                  design: design,
-                  sheenPhase: 1.0,
-                  size: 90.0,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: _HairlineWithFlare(
+                    lineColor: ruleColor,
+                    flareColor: flareColor,
+                    flareOnLeft: true,
+                  ),
                 ),
-              ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: WaxSealVisual(
+                    key: const Key('wax_seal_stamp_visual'),
+                    snapshot: stampData.design,
+                    size: sealSize,
+                    liteMode: liteMode,
+                    rasterSize: 224,
+                  ),
+                ),
+                Expanded(
+                  child: _HairlineWithFlare(
+                    lineColor: ruleColor,
+                    flareColor: flareColor,
+                    flareOnLeft: false,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             Text(
-              '✦ SEALED & PRESERVED ✦',
+              timestamp,
+              textAlign: TextAlign.center,
               style: TextStyle(
-                color: goldColor,
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
-                letterSpacing: 2.0,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Stamped on ${DiaryDateFormat.shortDate(stampData.stampedAt)} at ${DiaryDateFormat.time(stampData.stampedAt)}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-                fontSize: 11,
+                fontFamily: 'WaxLora',
+                fontFamilyFallback: const ['serif'],
                 fontStyle: FontStyle.italic,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: goldColor.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: goldColor.withValues(alpha: 0.2)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.lock_rounded, size: 12, color: goldColor),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Lifetime Read-Only Authenticity',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: goldColor,
-                    ),
-                  ),
-                ],
+                fontSize: 13,
+                color: captionColor,
               ),
             ),
           ],
@@ -124,4 +95,58 @@ class WaxSealStampBadge extends StatelessWidget {
       ),
     );
   }
+}
+
+class _HairlineWithFlare extends StatelessWidget {
+  const _HairlineWithFlare({
+    required this.lineColor,
+    required this.flareColor,
+    required this.flareOnLeft,
+  });
+
+  final Color lineColor;
+  final Color flareColor;
+  final bool flareOnLeft;
+
+  @override
+  Widget build(BuildContext context) {
+    final flare = CustomPaint(
+      size: const Size(10, 10),
+      painter: _StarFlarePainter(color: flareColor),
+    );
+    final line = Expanded(
+      child: Container(
+        height: 1,
+        color: lineColor,
+      ),
+    );
+    return Row(
+      children: flareOnLeft
+          ? [flare, const SizedBox(width: 4), line]
+          : [line, const SizedBox(width: 4), flare],
+    );
+  }
+}
+
+class _StarFlarePainter extends CustomPainter {
+  const _StarFlarePainter({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    final r = size.width / 2;
+    final p = Path()
+      ..moveTo(cx, cy - r)
+      ..quadraticBezierTo(cx + r * 0.14, cy - r * 0.14, cx + r, cy)
+      ..quadraticBezierTo(cx + r * 0.14, cy + r * 0.14, cx, cy + r)
+      ..quadraticBezierTo(cx - r * 0.14, cy + r * 0.14, cx - r, cy)
+      ..quadraticBezierTo(cx - r * 0.14, cy - r * 0.14, cx, cy - r)
+      ..close();
+    canvas.drawPath(p, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_StarFlarePainter old) => old.color != color;
 }

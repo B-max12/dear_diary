@@ -38,6 +38,7 @@ class _LetterEditorScreenState extends ConsumerState<LetterEditorScreen> {
   String _selectedCategory = 'prayer';
   bool _showDisclosure = true;
   bool _isStamped = false;
+  bool _isStamping = false;
   StampData? _stampData;
 
   @override
@@ -126,6 +127,9 @@ class _LetterEditorScreenState extends ConsumerState<LetterEditorScreen> {
       return;
     }
 
+    if (_isStamped || _isStamping) return;
+    final activeDesign = await StampService.instance.resolveActiveDesign();
+    if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -147,18 +151,32 @@ class _LetterEditorScreenState extends ConsumerState<LetterEditorScreen> {
       ),
     );
 
-    if (confirmed == true && mounted) {
+    if (confirmed != true || !mounted) return;
+    setState(() => _isStamping = true);
+    try {
       await _save();
-      if (_letter != null) {
-        await StampService.instance.stampLetter(_letter!.id);
+      if (_letter == null) {
+        throw StateError('Letter could not be saved before sealing.');
+      }
+      final savedStamp = await StampService.instance.stampLetter(
+        _letter!.id,
+        design: activeDesign,
+      );
+      if (!mounted) return;
+      setState(() {
         _isStamped = true;
-        _stampData = await StampService.instance.getLetterStamp(_letter!.id);
-        setState(() {});
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('✦ Letter stamped & permanently sealed! ✦')),
-          );
-        }
+        _isStamping = false;
+        _stampData = savedStamp;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Letter sealed and permanently preserved.')),
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isStamping = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not seal letter: $e')),
+        );
       }
     }
   }

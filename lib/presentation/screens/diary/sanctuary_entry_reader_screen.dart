@@ -15,11 +15,13 @@ import '../../../core/utils/haptics.dart';
 import '../../../domain/entities/diary_entry.dart';
 import '../../../domain/entities/diary_media.dart';
 import '../../../domain/entities/mood.dart';
+import '../../../services/security/stamp_service.dart';
 import '../../providers/customization_providers.dart';
 import '../../providers/diary_providers.dart';
 import '../../providers/diary_screen_providers.dart';
 import '../../providers/favorite_entries_provider.dart';
 import '../../providers/media_providers.dart';
+import '../../widgets/wax_seal_stamp_badge.dart';
 
 /// Theme-faithful Entry Reader matching the approved Reader panels across
 /// Storybook, The Typewriter, Ethereal Glass, Jade Serenity, and My World.
@@ -45,6 +47,7 @@ class SanctuaryEntryReaderScreen extends ConsumerStatefulWidget {
 class _SanctuaryEntryReaderScreenState
     extends ConsumerState<SanctuaryEntryReaderScreen> {
   DiaryEntry? _entry;
+  StampData? _stampData;
   final List<DiaryMedia> _photos = <DiaryMedia>[];
   bool _loading = true;
   String? _error;
@@ -83,9 +86,11 @@ class _SanctuaryEntryReaderScreenState
           if (m != null) loaded.add(m);
         }
       }
+      final stamp = await StampService.instance.getEntryStamp(entry.id);
       if (!mounted) return;
       setState(() {
         _entry = entry;
+        _stampData = stamp;
         _photos
           ..clear()
           ..addAll(loaded);
@@ -247,13 +252,46 @@ class _SanctuaryEntryReaderScreenState
                                 .toggle(widget.entryId);
                           },
                         ),
-                        const SizedBox(width: 8),
-                        _ReaderCircleAction(
-                          key: const Key('reader_edit_button'),
-                          icon: Icons.edit_outlined,
-                          tooltip: 'Edit Entry',
-                          onTap: _openEditor,
-                        ),
+                        if (_stampData != null) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(18),
+                              color: Colors.black.withValues(alpha: 0.25),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.lock_outline_rounded,
+                                  size: 14,
+                                  color: topBarFg,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Read-only',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: topBarFg,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ] else ...[
+                          const SizedBox(width: 8),
+                          _ReaderCircleAction(
+                            key: const Key('reader_edit_button'),
+                            icon: Icons.edit_outlined,
+                            tooltip: 'Edit Entry',
+                            onTap: _openEditor,
+                          ),
+                        ],
                         const SizedBox(width: 8),
                         PopupMenuButton<String>(
                           key: const Key('reader_more_button'),
@@ -262,22 +300,24 @@ class _SanctuaryEntryReaderScreenState
                             if (val == 'theme') context.push(RouteNames.chooseUi);
                             if (val == 'delete') _deleteEntry();
                           },
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(
-                              value: 'edit',
-                              child: Text('Edit Entry'),
-                            ),
-                            PopupMenuItem(
+                          itemBuilder: (_) => [
+                            if (_stampData == null)
+                              const PopupMenuItem(
+                                value: 'edit',
+                                child: Text('Edit Entry'),
+                              ),
+                            const PopupMenuItem(
                               value: 'theme',
                               child: Text('Change Theme'),
                             ),
-                            PopupMenuItem(
-                              value: 'delete',
-                              child: Text(
-                                'Move to Trash',
-                                style: TextStyle(color: Colors.redAccent),
+                            if (_stampData == null)
+                              const PopupMenuItem(
+                                value: 'delete',
+                                child: Text(
+                                  'Move to Trash',
+                                  style: TextStyle(color: Colors.redAccent),
+                                ),
                               ),
-                            ),
                           ],
                           child: Container(
                             width: 38,
@@ -397,6 +437,10 @@ class _SanctuaryEntryReaderScreenState
                                       ),
                                       const SizedBox(height: 14),
                                     ],
+                                  ],
+                                  if (_stampData != null) ...[
+                                    const SizedBox(height: 16),
+                                    WaxSealStampBadge(stampData: _stampData!),
                                   ],
                                 ],
                               ),

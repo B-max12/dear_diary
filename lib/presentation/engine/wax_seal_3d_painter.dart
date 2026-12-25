@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
+import '../../domain/entities/wax_seal_snapshot.dart';
+import 'wax_seal_studio_renderer.dart';
+
 // ──────────────────────────────────────────────────────────────────────────────
 //  WAX SEAL 3D PAINTER — Custom Wax Seal Workshop Rendering
 //
@@ -26,23 +29,24 @@ enum SealShape {
 
 /// Central motif stamped into the wax.
 enum SealMotif {
-  initials('Custom Initials', '🔤'),
-  crescentStar('Crescent & Star', '☪️'),
-  laurelWreath('Laurel Wreath', '🌿'),
-  royalCrown('Royal Crown', '👑'),
-  compass('Compass Rose', '🧭'),
-  quillInk('Quill & Ink', '🖋️'),
-  botanicalBranch('Botanical Branch', '🌱'),
-  geometricPattern('Geometric Pattern', '◇'),
-  zodiacAries('Aries', '♈'),
-  zodiacTaurus('Taurus', '♉'),
-  zodiacGemini('Gemini', '♊'),
-  zodiacCancer('Cancer', '♋'),
-  roseBlossom('Vintage Rose', '🌹'),
-  skeletonKey('Secret Key', '🗝️'),
-  wiseOwl('Midnight Owl', '🦉'),
-  monarchButterfly('Butterfly', '🦋'),
-  treeOfLife('Tree of Life', '🌳');
+  quillInk('Quill & Ink', ''),
+  initials('Monogram', ''),
+  customSignature('Custom Sign', ''),
+  botanicalBranch('Olive sprig', ''),
+  crescentStar('Crescent & Star', ''),
+  royalCrown('Royal crown', ''),
+  compass('Compass rose', ''),
+  laurelWreath('Laurel wreath', ''),
+  geometricPattern('Rosette', ''),
+  roseBlossom('Vintage rose', ''),
+  skeletonKey('Secret key', ''),
+  wiseOwl('Midnight owl', ''),
+  monarchButterfly('Butterfly', ''),
+  treeOfLife('Tree of life', ''),
+  zodiacAries('Aries', ''),
+  zodiacTaurus('Taurus', ''),
+  zodiacGemini('Gemini', ''),
+  zodiacCancer('Cancer', '');
 
   const SealMotif(this.label, this.emoji);
   final String label;
@@ -175,13 +179,15 @@ class WaxColor {
 class SealDesign {
   const SealDesign({
     this.shape = SealShape.circle,
-    this.motif = SealMotif.initials,
-    this.border = SealBorder.doubleRing,
+    this.motif = SealMotif.quillInk,
+    this.border = SealBorder.ropeTwist,
     this.waxColor = WaxColor.crimson,
     this.initialsText = 'DD',
     this.dusting = WaxDusting.none,
     this.underlay = SealUnderlay.none,
     this.patinaIntensity = 0.0,
+    this.customSignatureStrokes = const [],
+    this.customSignatureId,
   });
 
   final SealShape shape;
@@ -192,6 +198,24 @@ class SealDesign {
   final WaxDusting dusting;
   final SealUnderlay underlay;
   final double patinaIntensity;
+  final List<List<List<double>>> customSignatureStrokes;
+  final String? customSignatureId;
+
+  WaxSealSnapshot toSnapshot() => WaxSealSnapshot(
+        shape: shape.name,
+        motif: motif.name,
+        border: border.name,
+        waxColorName: waxColor.name,
+        initialsText: initialsText,
+        dusting: dusting.name,
+        underlay: underlay.name,
+        patinaIntensity: patinaIntensity,
+        customSignatureStrokes: customSignatureStrokes,
+        customSignatureId: customSignatureId,
+      );
+
+  factory SealDesign.fromSnapshot(WaxSealSnapshot snap) =>
+      SealDesign.fromJson(snap.toJson());
 
   SealDesign copyWith({
     SealShape? shape,
@@ -202,6 +226,8 @@ class SealDesign {
     WaxDusting? dusting,
     SealUnderlay? underlay,
     double? patinaIntensity,
+    List<List<List<double>>>? customSignatureStrokes,
+    String? customSignatureId,
   }) =>
       SealDesign(
         shape: shape ?? this.shape,
@@ -212,58 +238,43 @@ class SealDesign {
         dusting: dusting ?? this.dusting,
         underlay: underlay ?? this.underlay,
         patinaIntensity: patinaIntensity ?? this.patinaIntensity,
+        customSignatureStrokes:
+            customSignatureStrokes ?? this.customSignatureStrokes,
+        customSignatureId: customSignatureId ?? this.customSignatureId,
       );
 
-  Map<String, dynamic> toJson() => {
-        'shape': shape.name,
-        'motif': motif.name,
-        'border': border.name,
-        'waxColorName': waxColor.name,
-        'initialsText': initialsText,
-        'dusting': dusting.name,
-        'underlay': underlay.name,
-        'patinaIntensity': patinaIntensity,
-      };
+  Map<String, dynamic> toJson() => toSnapshot().toJson();
 
   factory SealDesign.fromJson(Map<String, dynamic> json) {
+    final snap = WaxSealSnapshot.fromJson(json);
     SealShape shape = SealShape.circle;
-    SealMotif motif = SealMotif.initials;
-    SealBorder border = SealBorder.doubleRing;
-    WaxColor waxColor = WaxColor.crimson;
+    SealMotif motif = SealMotif.quillInk;
+    SealBorder border = SealBorder.ropeTwist;
     WaxDusting dusting = WaxDusting.none;
     SealUnderlay underlay = SealUnderlay.none;
 
-    try { shape = SealShape.values.byName(json['shape'] as String); } catch (_) {}
-    try { motif = SealMotif.values.byName(json['motif'] as String); } catch (_) {}
-    try { border = SealBorder.values.byName(json['border'] as String); } catch (_) {}
-    try {
-      if (json['dusting'] != null) {
-        dusting = WaxDusting.values.byName(json['dusting'] as String);
-      }
-    } catch (_) {}
-    try {
-      if (json['underlay'] != null) {
-        underlay = SealUnderlay.values.byName(json['underlay'] as String);
-      }
-    } catch (_) {}
+    try { shape = SealShape.values.byName(snap.shape); } catch (_) {}
+    try { motif = SealMotif.values.byName(snap.motif); } catch (_) {}
+    try { border = SealBorder.values.byName(snap.border); } catch (_) {}
+    try { dusting = WaxDusting.values.byName(snap.dusting); } catch (_) {}
+    try { underlay = SealUnderlay.values.byName(snap.underlay); } catch (_) {}
 
-    final colorName = json['waxColorName'] as String?;
-    if (colorName != null) {
-      waxColor = WaxColor.all.firstWhere(
-        (c) => c.name == colorName,
-        orElse: () => WaxColor.crimson,
-      );
-    }
+    final waxColor = WaxColor.all.firstWhere(
+      (c) => c.name.toLowerCase() == snap.waxColorName.toLowerCase(),
+      orElse: () => WaxColor.crimson,
+    );
 
     return SealDesign(
       shape: shape,
       motif: motif,
       border: border,
       waxColor: waxColor,
-      initialsText: json['initialsText'] as String? ?? 'DD',
+      initialsText: snap.initialsText,
       dusting: dusting,
       underlay: underlay,
-      patinaIntensity: (json['patinaIntensity'] as num?)?.toDouble() ?? 0.0,
+      patinaIntensity: snap.patinaIntensity,
+      customSignatureStrokes: snap.customSignatureStrokes,
+      customSignatureId: snap.customSignatureId,
     );
   }
 }
@@ -290,22 +301,16 @@ class WaxSeal3DPainter extends CustomPainter {
     // ── Layer 0: Underlay (Ribbon / Pressed Lavender / Twine) ──
     _paintUnderlay(canvas, center, radius);
 
-    // ── Layer 1: Wax base blob ──
-    _paintWaxBase(canvas, center, radius);
+    // ── Unified die-conforming vector relief (ZERO system emojis) ──
+    canvas.save();
+    canvas.translate(center.dx - radius, center.dy - radius);
+    WaxSealVectorFallbackPainter(
+      snapshot: design.toSnapshot(),
+      showShadow: true,
+    ).paint(canvas, Size(size, size));
+    canvas.restore();
 
-    // ── Layer 2: Inner shadow for depth ──
-    _paintInnerShadow(canvas, center, radius);
-
-    // ── Layer 3: Border decoration ──
-    _paintBorder(canvas, center, radius);
-
-    // ── Layer 4: Embossed motif ──
-    _paintMotif(canvas, center, radius);
-
-    // ── Layer 5: Metallic Dusting & Antique Patina ──
-    _paintDustingAndPatina(canvas, center, radius);
-
-    // ── Layer 6: Specular sheen sweep ──
+    // ── Specular sheen sweep ──
     _paintSheen(canvas, center, radius);
   }
 
@@ -371,196 +376,6 @@ class WaxSeal3DPainter extends CustomPainter {
           twinePaint,
         );
     }
-  }
-
-  void _paintDustingAndPatina(Canvas canvas, Offset center, double radius) {
-    if (design.dusting.tint != null) {
-      final dustPaint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.2
-        ..color = design.dusting.tint!.withValues(alpha: 0.58)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5);
-      canvas.drawCircle(center, radius * 0.72, dustPaint);
-      canvas.drawCircle(center, radius * 0.34, dustPaint);
-    }
-    if (design.patinaIntensity > 0.01) {
-      final patinaPaint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 6.0
-        ..color = Colors.black.withValues(
-          alpha: (design.patinaIntensity * 0.42).clamp(0.0, 0.42),
-        )
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.0);
-      canvas.drawCircle(center, radius * 0.82, patinaPaint);
-    }
-  }
-
-  void _paintWaxBase(Canvas canvas, Offset center, double radius) {
-    // Outer shadow
-    canvas.drawCircle(
-      center + const Offset(2, 3),
-      radius + 2,
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.25)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
-    );
-
-    // Main wax blob with radial gradient for 3D depth
-    final basePaint = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(-0.3, -0.3), // Light from top-left
-        radius: 0.9,
-        colors: [
-          design.waxColor.highlight,
-          design.waxColor.primary,
-          design.waxColor.shadow,
-        ],
-        stops: const [0.0, 0.5, 1.0],
-      ).createShader(
-        Rect.fromCircle(center: center, radius: radius),
-      );
-
-    // Draw with slight edge irregularity
-    final path = _buildSealPath(center, radius);
-    canvas.drawPath(path, basePaint);
-  }
-
-  void _paintInnerShadow(Canvas canvas, Offset center, double radius) {
-    // Rim shadow for embossed edge effect
-    final rimPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..shader = SweepGradient(
-        center: Alignment.center,
-        colors: [
-          design.waxColor.shadow.withValues(alpha: 0.4),
-          design.waxColor.highlight.withValues(alpha: 0.2),
-          design.waxColor.shadow.withValues(alpha: 0.4),
-          design.waxColor.highlight.withValues(alpha: 0.2),
-          design.waxColor.shadow.withValues(alpha: 0.4),
-        ],
-      ).createShader(
-        Rect.fromCircle(center: center, radius: radius - 2),
-      );
-
-    canvas.drawCircle(center, radius - 2, rimPaint);
-  }
-
-  void _paintBorder(Canvas canvas, Offset center, double radius) {
-    final borderRadius = radius * 0.82;
-
-    switch (design.border) {
-      case SealBorder.doubleRing:
-        final ringPaint = Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2
-          ..color = design.waxColor.shadow.withValues(alpha: 0.5);
-        canvas.drawCircle(center, borderRadius, ringPaint);
-        canvas.drawCircle(center, borderRadius - 4, ringPaint);
-
-      case SealBorder.plainBead:
-        final beadCount = 24;
-        final beadPaint = Paint()
-          ..style = PaintingStyle.fill
-          ..color = design.waxColor.shadow.withValues(alpha: 0.35);
-        for (var i = 0; i < beadCount; i++) {
-          final angle = (i / beadCount) * math.pi * 2;
-          final bx = center.dx + math.cos(angle) * borderRadius;
-          final by = center.dy + math.sin(angle) * borderRadius;
-          canvas.drawCircle(Offset(bx, by), 1.5, beadPaint);
-        }
-
-      case SealBorder.ropeTwist:
-        final ropePaint = Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.5
-          ..color = design.waxColor.shadow.withValues(alpha: 0.3);
-        canvas.drawCircle(center, borderRadius, ropePaint);
-        // Rope twist segments
-        final segmentCount = 36;
-        for (var i = 0; i < segmentCount; i += 2) {
-          final angle1 = (i / segmentCount) * math.pi * 2;
-          final angle2 = ((i + 1) / segmentCount) * math.pi * 2;
-          final path = Path()
-            ..moveTo(
-              center.dx + math.cos(angle1) * (borderRadius - 1),
-              center.dy + math.sin(angle1) * (borderRadius - 1),
-            )
-            ..lineTo(
-              center.dx + math.cos(angle2) * (borderRadius + 1),
-              center.dy + math.sin(angle2) * (borderRadius + 1),
-            );
-          canvas.drawPath(
-            path,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 0.8
-              ..color = design.waxColor.highlight.withValues(alpha: 0.2),
-          );
-        }
-
-      case SealBorder.laurelWreath:
-      case SealBorder.greekKey:
-        // Simplified as double ring with accent
-        final ringPaint = Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5
-          ..color = design.waxColor.shadow.withValues(alpha: 0.4);
-        canvas.drawCircle(center, borderRadius, ringPaint);
-        canvas.drawCircle(center, borderRadius - 5, ringPaint);
-    }
-  }
-
-  void _paintMotif(Canvas canvas, Offset center, double radius) {
-    final motifArea = radius * 0.55;
-
-    // Emboss shadow (dark, offset down-right)
-    final shadowStyle = TextStyle(
-      fontSize: motifArea * 0.9,
-      fontWeight: FontWeight.w900,
-      fontFamily: 'serif',
-      color: design.waxColor.shadow.withValues(alpha: 0.5),
-    );
-
-    // Emboss highlight (light, offset up-left)
-    final highlightStyle = TextStyle(
-      fontSize: motifArea * 0.9,
-      fontWeight: FontWeight.w900,
-      fontFamily: 'serif',
-      color: design.waxColor.highlight.withValues(alpha: 0.3),
-    );
-
-    // Base motif
-    final baseStyle = TextStyle(
-      fontSize: motifArea * 0.9,
-      fontWeight: FontWeight.w900,
-      fontFamily: 'serif',
-      color: design.waxColor.primary.withValues(alpha: 0.7),
-    );
-
-    final text = design.motif == SealMotif.initials
-        ? design.initialsText
-        : design.motif.emoji;
-
-    // Paint shadow layer
-    _paintCenteredText(canvas, center + const Offset(1, 1.5), text, shadowStyle);
-    // Paint highlight layer
-    _paintCenteredText(canvas, center + const Offset(-0.5, -0.5), text, highlightStyle);
-    // Paint base layer
-    _paintCenteredText(canvas, center, text, baseStyle);
-  }
-
-  void _paintCenteredText(
-      Canvas canvas, Offset center, String text, TextStyle style) {
-    final textPainter = TextPainter(
-      text: TextSpan(text: text, style: style),
-      textDirection: TextDirection.ltr,
-    )..layout();
-
-    textPainter.paint(
-      canvas,
-      center - Offset(textPainter.width / 2, textPainter.height / 2),
-    );
   }
 
   void _paintSheen(Canvas canvas, Offset center, double radius) {

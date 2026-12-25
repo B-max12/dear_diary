@@ -66,6 +66,7 @@ class GoogleDriveBackupService {
     'dear_diary_smart_reminders_v1',
     'dear_diary_default_seal_design',
     'dear_diary_seal_collection',
+    'dear_diary_custom_signatures',
     'dear_diary.my_world_config.v1',
     'dear_diary.sanctuary_atmosphere.v1',
     'dear_diary.bunbun_room_pref.v1',

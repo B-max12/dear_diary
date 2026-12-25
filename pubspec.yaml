@@ -1,7 +1,7 @@
 name: dear_diary
 description: "Dear Diary — Your Vintage Journal. A private, offline-first personal diary."
 publish_to: "none"
-version: 6.0.2+8
+version: 6.0.9+15
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -104,6 +104,7 @@ flutter:
     - assets/custom_icons/
     - assets/app_icons/
     - icons/
+    - assets/themes/classic/headers/
     - assets/themes/storybook/backgrounds/
     - assets/themes/storybook/decorations/
     - assets/themes/storybook/entry_art/
@@ -146,7 +147,28 @@ flutter:
     - assets/themed_moods/mw/
     - assets/themed_moods/sb/
     - assets/themed_moods/tw/
+    - assets/wax_studio/
+    - assets/wax_studio/height-fields/
+    - assets/wax_studio/underlays/
+    - assets/wax_studio/fonts/
+    - assets/wax_studio/vectors/motifs/
+    - assets/wax_studio/vectors/dies/
+    - assets/wax_studio/vectors/borders/circle/
+    - assets/wax_studio/vectors/borders/heart/
+    - assets/wax_studio/vectors/borders/octagon/
+    - assets/wax_studio/vectors/borders/oval/
+    - assets/wax_studio/vectors/borders/shield/
   fonts:
+    - family: WaxLora
+      fonts:
+        - asset: assets/wax_studio/fonts/Lora_400Regular.ttf
+        - asset: assets/wax_studio/fonts/Lora_400Regular_Italic.ttf
+          style: italic
+    - family: WaxDMSans
+      fonts:
+        - asset: assets/wax_studio/fonts/DMSans_400Regular.ttf
+        - asset: assets/wax_studio/fonts/DMSans_700Bold.ttf
+          weight: 700
     - family: JarHand
       fonts:
         - asset: assets/gratitude_jar/Caveat-Regular.ttf

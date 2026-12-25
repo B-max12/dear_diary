@@ -12,6 +12,7 @@ import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../core/utils/date_format.dart';
 import '../../../domain/entities/app_customizations.dart';
 import '../../../domain/entities/category.dart';
+import '../../../domain/entities/diary_entry.dart';
 import '../../../domain/entities/diary_entry_patch.dart';
 import '../../../domain/entities/mood.dart';
 import '../../providers/customization_providers.dart';
@@ -185,7 +186,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         ? DiaryDateFormat.greeting(now)
         : '${DiaryDateFormat.greeting(now)}, $name';
 
-    final entries = ref.watch(todayEntriesProvider);
+    final entries = ref.watch(allEntriesProvider);
     final displayCategories =
         ref.watch(displayCategoriesProvider).value ?? const <Category>[];
     final displayMoods =
@@ -416,14 +417,27 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       moodLookup: moodLookup,
                     ),
 
-                  // ── Today's entries ──────────────────────────────────
-                  Text("TODAY'S ENTRIES", style: theme.textTheme.labelLarge),
-                  const SizedBox(height: 10),
+                  // ── Recent & Today's entries (consistent with all other UIs) ──
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'TIMELINE ENTRIES',
+                          style: theme.textTheme.labelLarge,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => context.push(RouteNames.diary),
+                        child: const Text('View All'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
                   entries.when(
                     loading: () => const AppLoading(),
                     error: (_, __) => AppError(
-                      message: "Couldn't load today's entries.",
-                      onRetry: () => ref.invalidate(todayEntriesProvider),
+                      message: "Couldn't load your entries.",
+                      onRetry: () => ref.invalidate(allEntriesProvider),
                     ),
                     data: (list) {
                       if (list.isEmpty) {
@@ -549,26 +563,82 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                           ),
                         );
                       }
+                      final todayEntries = list
+                          .where(
+                            (e) =>
+                                e.entryDate.year == now.year &&
+                                e.entryDate.month == now.month &&
+                                e.entryDate.day == now.day,
+                          )
+                          .toList();
+                      final earlierEntries = list
+                          .where(
+                            (e) =>
+                                e.entryDate.year != now.year ||
+                                e.entryDate.month != now.month ||
+                                e.entryDate.day != now.day,
+                          )
+                          .take(25)
+                          .toList();
+
+                      Widget buildEntryTile(DiaryEntry entry, {required bool showDate}) {
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: EntryCard(
+                            entry: entry,
+                            showDate: showDate,
+                            category: _categoryOf(
+                              displayCategories,
+                              entry.categoryId,
+                            ),
+                            mood: _moodOf(displayMoods, entry.moodId),
+                            selected: _selectedIds.contains(entry.id),
+                            selectionMode: _isSelecting,
+                            onLongPress: () => _toggleSelection(entry.id),
+                            onTap: () => _isSelecting
+                                ? _toggleSelection(entry.id)
+                                : context.push(
+                                    RouteNames.diaryEntryPath(entry.id),
+                                  ),
+                          ),
+                        );
+                      }
+
                       return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (final entry in list)
+                          if (todayEntries.isNotEmpty) ...[
                             Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: EntryCard(
-                                entry: entry,
-                                category:
-                                    _categoryOf(displayCategories, entry.categoryId),
-                                mood: _moodOf(displayMoods, entry.moodId),
-                                selected: _selectedIds.contains(entry.id),
-                                selectionMode: _isSelecting,
-                                onLongPress: () => _toggleSelection(entry.id),
-                                onTap: () => _isSelecting
-                                    ? _toggleSelection(entry.id)
-                                    : context.push(
-                                        RouteNames.diaryEntryPath(entry.id),
-                                      ),
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Text(
+                                'TODAY',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  letterSpacing: 1.1,
+                                  fontWeight: FontWeight.w700,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
                               ),
                             ),
+                            for (final entry in todayEntries)
+                              buildEntryTile(entry, showDate: false),
+                          ],
+                          if (earlierEntries.isNotEmpty) ...[
+                            if (todayEntries.isNotEmpty)
+                              const SizedBox(height: 8),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Text(
+                                'RECENT MEMORIES',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  letterSpacing: 1.1,
+                                  fontWeight: FontWeight.w700,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            for (final entry in earlierEntries)
+                              buildEntryTile(entry, showDate: true),
+                          ],
                         ],
                       );
                     },

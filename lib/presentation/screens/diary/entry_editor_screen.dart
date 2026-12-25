@@ -103,6 +103,7 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
   bool _isHeaderCollapsed = false;
   TextDirection _writingDirection = TextDirection.ltr;
   bool _isStamped = false;
+  bool _isStamping = false;
   StampData? _stampData;
   FootstepLocation? _pinnedLocation;
 
@@ -258,7 +259,7 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
 
   Future<void> _confirmStampEntry() async {
     final controller = _controller;
-    if (controller == null) return;
+    if (controller == null || _isStamped || _isStamping) return;
 
     if (_quillController?.document.toPlainText().trim().isEmpty ?? true) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -266,6 +267,10 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
       );
       return;
     }
+
+    // Resolve active Wax Studio design ONCE before confirming & stamping.
+    final activeDesign = await StampService.instance.resolveActiveDesign();
+    if (!mounted) return;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -288,20 +293,34 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
       ),
     );
 
-    if (confirmed == true && mounted) {
+    if (confirmed != true || !mounted) return;
+    setState(() => _isStamping = true);
+    try {
       await controller.saveNow();
       final id = controller.entryId;
-      if (id != null) {
-        await StampService.instance.stampEntry(id);
+      if (id == null) {
+        throw StateError('Entry could not be saved before sealing.');
+      }
+      final savedStamp = await StampService.instance.stampEntry(
+        id,
+        design: activeDesign,
+      );
+      if (!mounted) return;
+      _quillController?.readOnly = true;
+      setState(() {
         _isStamped = true;
-        _stampData = await StampService.instance.getEntryStamp(id);
-        _quillController?.readOnly = true;
-        setState(() {});
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('✦ Entry stamped & permanently sealed for lifetime preservation! ✦')),
-          );
-        }
+        _isStamping = false;
+        _stampData = savedStamp;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Entry sealed and permanently preserved.')),
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isStamping = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not seal entry: $e')),
+        );
       }
     }
   }
@@ -1276,7 +1295,7 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
     final brightness = MediaQuery.platformBrightnessOf(context);
     final isDark = brightness == Brightness.dark;
     final paper = resolvePaper(settings, brightness);
-    final ink = resolveInk(settings);
+    final ink = resolveAccessibleInk(settings, paper.page);
     final gap = settings.lineGap;
     final marginX = MediaQuery.sizeOf(context).width >= 700 ? 72.0 : 44.0;
 
@@ -1286,7 +1305,7 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
         title: controller == null
             ? const Text('Entry')
             : InkWell(
-                onTap: _pickDate,
+                onTap: _isStamped ? null : _pickDate,
                 borderRadius: BorderRadius.circular(8),
                 child: Padding(
                   padding:
@@ -1307,12 +1326,14 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.edit_outlined,
-                        size: 13,
-                        color: theme.textTheme.bodySmall?.color,
-                      ),
+                      if (!_isStamped) ...[
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.edit_outlined,
+                          size: 13,
+                          color: theme.textTheme.bodySmall?.color,
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -1392,7 +1413,37 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
               ];
             },
           ),
-          if (controller != null) _AutosaveIndicator(controller: controller),
+          if (_isStamped)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Center(
+                child: Row(
+                  key: const Key('entry_readonly_badge'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.lock_outline_rounded,
+                      size: 14,
+                      color: isDark
+                          ? const Color(0xFFEFC587)
+                          : theme.colorScheme.primary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Read-only',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: isDark
+                            ? const Color(0xFFEFC587)
+                            : theme.colorScheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (controller != null)
+            _AutosaveIndicator(controller: controller),
         ],
       ),
       body: SafeArea(
@@ -1557,32 +1608,47 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
                                 lineGap: gap,
                               ),
                               scrollController: _scrollController,
-                              child: Stack(
-                                children: [
-                                  RichEditorField(
-                                    controller: _quillController!,
-                                    focusNode: _editorFocusNode,
-                                    scrollController: _scrollController,
-                                    ink: ink,
-                                    fontSize: settings.fontSize,
-                                    lineGap: gap,
-                                    marginX: marginX,
-                                    paddingTop: 16,
-                                    textDirection: _writingDirection,
-                                  ),
-                                  if (_isStamped && _stampData != null)
-                                    Positioned(
-                                      bottom: 12,
-                                      left: 0,
-                                      right: 0,
-                                      child: WaxSealStampBadge(stampData: _stampData!),
+                              child: _isStamped && _stampData != null
+                                  ? SingleChildScrollView(
+                                      controller: _scrollController,
+                                      padding: const EdgeInsets.only(bottom: 32),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          RichEditorField(
+                                            controller: _quillController!,
+                                            focusNode: _editorFocusNode,
+                                            scrollable: false,
+                                            ink: ink,
+                                            fontSize: settings.fontSize,
+                                            lineGap: gap,
+                                            marginX: marginX,
+                                            paddingTop: 16,
+                                            textDirection: _writingDirection,
+                                          ),
+                                          WaxSealStampBadge(
+                                            stampData: _stampData!,
+                                          ),
+                                        ],
+                                      ),
+                                    )
+                                  : RichEditorField(
+                                      controller: _quillController!,
+                                      focusNode: _editorFocusNode,
+                                      scrollController: _scrollController,
+                                      ink: ink,
+                                      fontSize: settings.fontSize,
+                                      lineGap: gap,
+                                      marginX: marginX,
+                                      paddingTop: 16,
+                                      textDirection: _writingDirection,
                                     ),
-                                ],
-                              ),
                             ),
                           ),
                         ),
-                        // StoryPad-style bottom RichTextToolbar docked right above the keyboard (Frosted Glassmorphic)
+                        // StoryPad-style bottom RichTextToolbar docked right above the keyboard (hidden when sealed read-only)
+                        if (!_isStamped)
                         ClipRect(
                           child: BackdropFilter(
                             filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),

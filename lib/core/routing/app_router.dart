@@ -145,6 +145,11 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) =>
             _fadePage(state: state, child: const MyWorldStudioScreen()),
       ),
+      GoRoute(
+        path: RouteNames.waxSealWorkshop,
+        pageBuilder: (context, state) =>
+            _fadePage(state: state, child: const WaxSealCarverScreen()),
+      ),
       // Full-screen Writing & Reading routes (OUTSIDE ShellRoute so no main
       // global bottom dock ever stacks underneath the editor's 5-tool bar).
       GoRoute(
@@ -388,13 +393,6 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: RouteNames.lifeCorrelator,
             redirect: (_, __) => RouteNames.insightsHub,
-          ),
-          GoRoute(
-            path: RouteNames.waxSealWorkshop,
-            pageBuilder: (context, state) => _fadePage(
-              state: state,
-              child: const WaxSealCarverScreen(),
-            ),
           ),
           GoRoute(
             path: RouteNames.emotionArc,

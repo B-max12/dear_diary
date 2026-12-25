@@ -102,6 +102,7 @@ class RichEditorField extends StatelessWidget {
     this.marginX = 72,
     this.paddingTop = 20,
     this.textDirection = TextDirection.ltr,
+    this.scrollable = true,
   });
 
   final QuillController controller;
@@ -124,6 +125,10 @@ class RichEditorField extends StatelessWidget {
   /// Layout text direction (LTR for English/Latin/Chinese, RTL for Urdu/Arabic).
   final TextDirection textDirection;
 
+  /// When false, renders non-scrollably inside an outer scroll view (e.g.
+  /// sealed read-only entries so the wax seal sits cleanly below the last line).
+  final bool scrollable;
+
   double get effectiveLineGap => lineGap ?? fontSize * 2.0;
 
   @override
@@ -144,9 +149,18 @@ class RichEditorField extends StatelessWidget {
         child: QuillEditor.basic(
           controller: controller,
           focusNode: focusNode,
-          scrollController: scrollController,
+          scrollController: scrollable ? scrollController : null,
           config: QuillEditorConfig(
-            padding: padding,
+            padding: scrollable
+                ? padding
+                : EdgeInsets.fromLTRB(
+                    isRtl ? 20 : marginX + 12,
+                    paddingTop,
+                    isRtl ? marginX + 12 : 20,
+                    12,
+                  ),
+            scrollable: scrollable,
+            expands: false,
             autoFocus: false,
             showCursor: true,
             enableInteractiveSelection: true,

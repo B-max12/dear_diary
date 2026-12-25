@@ -560,32 +560,8 @@ class SanctuaryClassicRichTextBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final goldColor = isNight ? const Color(0xFFD4AF37) : const Color(0xFFB45309);
     if (isStamped) {
-      return Container(
-        key: const Key('editor_rich_text_bar'),
-        height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: BoxDecoration(
-          color: goldColor.withValues(alpha: 0.12),
-          border: Border(top: BorderSide(color: goldColor.withValues(alpha: 0.35))),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.shield_rounded, size: 18, color: goldColor),
-            const SizedBox(width: 8),
-            Text(
-              '✦ Wax Sealed & Lifetime Preserved (Read-Only) ✦',
-              style: TextStyle(
-                color: goldColor,
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
-                letterSpacing: 0.4,
-              ),
-            ),
-          ],
-        ),
-      );
+      return const SizedBox.shrink();
     }
 
     final iconColor = tokens.textPrimary;

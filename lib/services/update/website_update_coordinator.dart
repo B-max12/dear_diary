@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/constants/app_constants.dart';
 import 'app_update_service.dart';
 
 /// Minimum 24-hour interval between automatic website update checks (Section 10).
@@ -242,7 +243,7 @@ class WebsiteUpdateCoordinator extends Notifier<WebsiteUpdateState> {
     Future<bool> Function()? isNetworkAvailable,
     this.channel = kDistributionChannel,
     this.isDebugBuild = kDebugMode,
-    this.currentVersionCode = 11,
+    this.currentVersionCode = AppConstants.appVersionCode,
     this.deviceAndroidSdk,
   })  : _updateService = updateService ??
             AppUpdateService(channel: channel),

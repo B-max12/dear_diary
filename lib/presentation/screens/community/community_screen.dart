@@ -6,6 +6,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/routing/navigation_extensions.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme_engine/sanctuary_theme_provider.dart';
@@ -45,8 +46,8 @@ class CommunityScreen extends ConsumerStatefulWidget {
 }
 
 class _CommunityScreenState extends ConsumerState<CommunityScreen> {
-  static const int _currentVersionCode = 8; // matches pubspec.yaml 6.0.2+8
-  static const String _currentVersionName = '6.0.2';
+  static const int _currentVersionCode = AppConstants.appVersionCode;
+  static const String _currentVersionName = AppConstants.appVersionName;
 
   late final AppUpdateService _updater =
       widget.updateService ?? AppUpdateService();

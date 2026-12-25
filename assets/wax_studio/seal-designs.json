@@ -1,0 +1,474 @@
+{
+  "defaultDesign": {
+    "shape": "circle",
+    "motif": "quillInk",
+    "border": "ropeTwist",
+    "waxColorName": "Crimson",
+    "initialsText": "DD",
+    "dusting": "none",
+    "underlay": "none",
+    "patinaIntensity": 0
+  },
+  "rendererVersion": 1,
+  "seed": 743,
+  "colors": {
+    "Crimson": "#8B2519",
+    "Forest Green": "#2D5A1E",
+    "Royal Purple": "#5A1E6E",
+    "Midnight Blue": "#1E3A6E",
+    "Antique Gold": "#8B7328",
+    "Obsidian Black": "#2A2A2A",
+    "Copper Rose": "#A45A49",
+    "Emerald Jade": "#14532D",
+    "Pearl Ivory": "#D6CFC2"
+  },
+  "shapes": {
+    "circle": "Circle",
+    "oval": "Oval",
+    "shield": "Shield",
+    "octagon": "Octagon",
+    "heart": "Heart"
+  },
+  "borders": {
+    "ropeTwist": "Rope twist",
+    "laurelWreath": "Laurel",
+    "greekKey": "Greek key",
+    "plainBead": "Beaded",
+    "doubleRing": "Double ring"
+  },
+  "dustings": {
+    "none": "Natural",
+    "goldLeaf": "Gold leaf",
+    "antiqueSilver": "Silver dust",
+    "roseBronze": "Rose bronze"
+  },
+  "underlays": {
+    "none": "None",
+    "satinRibbon": "Silk ribbon",
+    "pressedLavender": "Lavender",
+    "vintageTwine": "Twine"
+  },
+  "motifs": {
+    "quillInk": "Quill & Ink",
+    "initials": "Monogram",
+    "botanicalBranch": "Olive sprig",
+    "crescentStar": "Crescent & Star",
+    "royalCrown": "Royal crown",
+    "compass": "Compass rose",
+    "laurelWreath": "Laurel wreath",
+    "geometricPattern": "Rosette",
+    "roseBlossom": "Vintage rose",
+    "skeletonKey": "Secret key",
+    "wiseOwl": "Midnight owl",
+    "monarchButterfly": "Butterfly",
+    "treeOfLife": "Tree of life",
+    "zodiacAries": "Aries",
+    "zodiacTaurus": "Taurus",
+    "zodiacGemini": "Gemini",
+    "zodiacCancer": "Cancer"
+  },
+  "placement": {
+    "circle": {
+      "quillInk": {
+        "size": 0.909792,
+        "dy": -0.006
+      },
+      "initials": {
+        "size": 1.07892,
+        "dy": 0
+      },
+      "botanicalBranch": {
+        "size": 0.972,
+        "dy": 0
+      },
+      "crescentStar": {
+        "size": 0.972,
+        "dy": 0
+      },
+      "royalCrown": {
+        "size": 0.972,
+        "dy": 0
+      },
+      "compass": {
+        "size": 0.972,
+        "dy": 0
+      },
+      "laurelWreath": {
+        "size": 0.972,
+        "dy": 0
+      },
+      "geometricPattern": {
+        "size": 0.972,
+        "dy": 0
+      },
+      "roseBlossom": {
+        "size": 0.972,
+        "dy": 0
+      },
+      "skeletonKey": {
+        "size": 0.909792,
+        "dy": -0.006
+      },
+      "wiseOwl": {
+        "size": 0.972,
+        "dy": 0
+      },
+      "monarchButterfly": {
+        "size": 0.972,
+        "dy": 0
+      },
+      "treeOfLife": {
+        "size": 0.972,
+        "dy": 0
+      },
+      "zodiacAries": {
+        "size": 0.972,
+        "dy": 0
+      },
+      "zodiacTaurus": {
+        "size": 0.972,
+        "dy": 0
+      },
+      "zodiacGemini": {
+        "size": 0.972,
+        "dy": 0
+      },
+      "zodiacCancer": {
+        "size": 0.972,
+        "dy": 0
+      }
+    },
+    "oval": {
+      "quillInk": {
+        "size": 0.78624,
+        "dy": -0.006
+      },
+      "initials": {
+        "size": 0.9324,
+        "dy": 0
+      },
+      "botanicalBranch": {
+        "size": 0.84,
+        "dy": 0
+      },
+      "crescentStar": {
+        "size": 0.84,
+        "dy": 0
+      },
+      "royalCrown": {
+        "size": 0.84,
+        "dy": 0
+      },
+      "compass": {
+        "size": 0.84,
+        "dy": 0
+      },
+      "laurelWreath": {
+        "size": 0.84,
+        "dy": 0
+      },
+      "geometricPattern": {
+        "size": 0.84,
+        "dy": 0
+      },
+      "roseBlossom": {
+        "size": 0.84,
+        "dy": 0
+      },
+      "skeletonKey": {
+        "size": 0.78624,
+        "dy": -0.006
+      },
+      "wiseOwl": {
+        "size": 0.84,
+        "dy": 0
+      },
+      "monarchButterfly": {
+        "size": 0.84,
+        "dy": 0
+      },
+      "treeOfLife": {
+        "size": 0.84,
+        "dy": 0
+      },
+      "zodiacAries": {
+        "size": 0.84,
+        "dy": 0
+      },
+      "zodiacTaurus": {
+        "size": 0.84,
+        "dy": 0
+      },
+      "zodiacGemini": {
+        "size": 0.84,
+        "dy": 0
+      },
+      "zodiacCancer": {
+        "size": 0.84,
+        "dy": 0
+      }
+    },
+    "shield": {
+      "quillInk": {
+        "size": 0.78624,
+        "dy": -0.092
+      },
+      "initials": {
+        "size": 0.9324,
+        "dy": -0.086
+      },
+      "botanicalBranch": {
+        "size": 0.84,
+        "dy": -0.086
+      },
+      "crescentStar": {
+        "size": 0.84,
+        "dy": -0.086
+      },
+      "royalCrown": {
+        "size": 0.84,
+        "dy": -0.086
+      },
+      "compass": {
+        "size": 0.84,
+        "dy": -0.086
+      },
+      "laurelWreath": {
+        "size": 0.7392,
+        "dy": -0.086
+      },
+      "geometricPattern": {
+        "size": 0.84,
+        "dy": -0.086
+      },
+      "roseBlossom": {
+        "size": 0.84,
+        "dy": -0.086
+      },
+      "skeletonKey": {
+        "size": 0.78624,
+        "dy": -0.092
+      },
+      "wiseOwl": {
+        "size": 0.84,
+        "dy": -0.086
+      },
+      "monarchButterfly": {
+        "size": 0.84,
+        "dy": -0.086
+      },
+      "treeOfLife": {
+        "size": 0.84,
+        "dy": -0.086
+      },
+      "zodiacAries": {
+        "size": 0.84,
+        "dy": -0.086
+      },
+      "zodiacTaurus": {
+        "size": 0.84,
+        "dy": -0.086
+      },
+      "zodiacGemini": {
+        "size": 0.84,
+        "dy": -0.086
+      },
+      "zodiacCancer": {
+        "size": 0.84,
+        "dy": -0.086
+      }
+    },
+    "octagon": {
+      "quillInk": {
+        "size": 0.890136,
+        "dy": -0.006
+      },
+      "initials": {
+        "size": 1.05561,
+        "dy": 0
+      },
+      "botanicalBranch": {
+        "size": 0.951,
+        "dy": 0
+      },
+      "crescentStar": {
+        "size": 0.951,
+        "dy": 0
+      },
+      "royalCrown": {
+        "size": 0.951,
+        "dy": 0
+      },
+      "compass": {
+        "size": 0.951,
+        "dy": 0
+      },
+      "laurelWreath": {
+        "size": 0.951,
+        "dy": 0
+      },
+      "geometricPattern": {
+        "size": 0.951,
+        "dy": 0
+      },
+      "roseBlossom": {
+        "size": 0.951,
+        "dy": 0
+      },
+      "skeletonKey": {
+        "size": 0.890136,
+        "dy": -0.006
+      },
+      "wiseOwl": {
+        "size": 0.951,
+        "dy": 0
+      },
+      "monarchButterfly": {
+        "size": 0.951,
+        "dy": 0
+      },
+      "treeOfLife": {
+        "size": 0.951,
+        "dy": 0
+      },
+      "zodiacAries": {
+        "size": 0.951,
+        "dy": 0
+      },
+      "zodiacTaurus": {
+        "size": 0.951,
+        "dy": 0
+      },
+      "zodiacGemini": {
+        "size": 0.951,
+        "dy": 0
+      },
+      "zodiacCancer": {
+        "size": 0.951,
+        "dy": 0
+      }
+    },
+    "heart": {
+      "quillInk": {
+        "size": 0.6052000000000001,
+        "dy": -0.017
+      },
+      "initials": {
+        "size": 0.7548000000000001,
+        "dy": -0.011
+      },
+      "botanicalBranch": {
+        "size": 0.68,
+        "dy": -0.011
+      },
+      "crescentStar": {
+        "size": 0.68,
+        "dy": -0.011
+      },
+      "royalCrown": {
+        "size": 0.68,
+        "dy": -0.011
+      },
+      "compass": {
+        "size": 0.68,
+        "dy": -0.011
+      },
+      "laurelWreath": {
+        "size": 0.68,
+        "dy": -0.011
+      },
+      "geometricPattern": {
+        "size": 0.68,
+        "dy": -0.011
+      },
+      "roseBlossom": {
+        "size": 0.68,
+        "dy": -0.011
+      },
+      "skeletonKey": {
+        "size": 0.6052000000000001,
+        "dy": -0.017
+      },
+      "wiseOwl": {
+        "size": 0.68,
+        "dy": -0.011
+      },
+      "monarchButterfly": {
+        "size": 0.68,
+        "dy": -0.011
+      },
+      "treeOfLife": {
+        "size": 0.68,
+        "dy": -0.011
+      },
+      "zodiacAries": {
+        "size": 0.68,
+        "dy": -0.011
+      },
+      "zodiacTaurus": {
+        "size": 0.68,
+        "dy": -0.011
+      },
+      "zodiacGemini": {
+        "size": 0.68,
+        "dy": -0.011
+      },
+      "zodiacCancer": {
+        "size": 0.68,
+        "dy": -0.011
+      }
+    }
+  },
+  "presets": {
+    "oak": {
+      "shape": "shield",
+      "motif": "treeOfLife",
+      "border": "doubleRing",
+      "waxColorName": "Emerald Jade",
+      "initialsText": "DD",
+      "dusting": "goldLeaf",
+      "underlay": "none",
+      "patinaIntensity": 0
+    },
+    "moon": {
+      "shape": "octagon",
+      "motif": "crescentStar",
+      "border": "plainBead",
+      "waxColorName": "Midnight Blue",
+      "initialsText": "DD",
+      "dusting": "antiqueSilver",
+      "underlay": "none",
+      "patinaIntensity": 0
+    },
+    "rose": {
+      "shape": "heart",
+      "motif": "roseBlossom",
+      "border": "doubleRing",
+      "waxColorName": "Copper Rose",
+      "initialsText": "DD",
+      "dusting": "none",
+      "underlay": "none",
+      "patinaIntensity": 0
+    },
+    "butterfly": {
+      "shape": "oval",
+      "motif": "monarchButterfly",
+      "border": "laurelWreath",
+      "waxColorName": "Royal Purple",
+      "initialsText": "DD",
+      "dusting": "roseBronze",
+      "underlay": "none",
+      "patinaIntensity": 0
+    },
+    "key": {
+      "shape": "circle",
+      "motif": "skeletonKey",
+      "border": "greekKey",
+      "waxColorName": "Obsidian Black",
+      "initialsText": "DD",
+      "dusting": "goldLeaf",
+      "underlay": "none",
+      "patinaIntensity": 0
+    }
+  }
+}

@@ -231,33 +231,8 @@ class _RichTextToolbarState extends State<RichTextToolbar> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final goldColor = isDark ? const Color(0xFFD4AF37) : const Color(0xFFB45309);
-
     if (widget.isStamped) {
-      return Container(
-        height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: BoxDecoration(
-          color: goldColor.withValues(alpha: 0.1),
-          border: Border(top: BorderSide(color: goldColor.withValues(alpha: 0.3))),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.shield_rounded, size: 18, color: goldColor),
-            const SizedBox(width: 8),
-            Text(
-              '✦ Wax Sealed & Lifetime Preserved (Read-Only) ✦',
-              style: TextStyle(
-                color: goldColor,
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
-                letterSpacing: 0.5,
-              ),
-            ),
-          ],
-        ),
-      );
+      return const SizedBox.shrink();
     }
 
     return Container(

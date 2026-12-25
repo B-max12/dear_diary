@@ -127,6 +127,7 @@ class _SanctuaryEntryEditorScreenState
   bool _richTextInitialized = false;
   TextAlign _bodyTextAlign = TextAlign.start;
   bool _isStamped = false;
+  bool _isStamping = false;
   StampData? _stampData;
   FootstepLocation? _pinnedLocation;
 
@@ -940,7 +941,7 @@ class _SanctuaryEntryEditorScreenState
   }
 
   Future<void> _confirmStampEntry() async {
-    if (_isStamped) return;
+    if (_isStamped || _isStamping) return;
     if (_bodyController.text.trim().isEmpty && _titleController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -950,6 +951,8 @@ class _SanctuaryEntryEditorScreenState
       );
       return;
     }
+    final activeDesign = await StampService.instance.resolveActiveDesign();
+    if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -971,15 +974,31 @@ class _SanctuaryEntryEditorScreenState
       ),
     );
     if (confirmed != true || !mounted) return;
-    final id = await _persistEntry(showFeedback: false, popAfter: false);
-    if (id == null || !mounted) return;
-    await StampService.instance.stampEntry(id);
-    final stampData = await StampService.instance.getEntryStamp(id);
-    if (mounted) {
-      setState(() {
-        _isStamped = true;
-        _stampData = stampData;
-      });
+    setState(() => _isStamping = true);
+    try {
+      final id = await _persistEntry(showFeedback: false, popAfter: false);
+      if (id == null || !mounted) {
+        if (mounted) setState(() => _isStamping = false);
+        return;
+      }
+      final stampData = await StampService.instance.stampEntry(
+        id,
+        design: activeDesign,
+      );
+      if (mounted) {
+        setState(() {
+          _isStamped = true;
+          _isStamping = false;
+          _stampData = stampData;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isStamping = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not seal entry: $e')),
+        );
+      }
     }
   }
 
@@ -1585,7 +1604,9 @@ class _SanctuaryEntryEditorScreenState
                           ),
                           Expanded(
                             child: Text(
-                              _entryId == null ? 'New Entry' : 'Edit Entry',
+                              _isStamped
+                                  ? 'Sealed Entry'
+                                  : (_entryId == null ? 'New Entry' : 'Edit Entry'),
                               textAlign: TextAlign.center,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -1597,59 +1618,87 @@ class _SanctuaryEntryEditorScreenState
                               ),
                             ),
                           ),
-                          IconButton(
-                            key: const Key('editor_more_options_button'),
-                            visualDensity: VisualDensity.compact,
-                            tooltip: 'More Options',
-                            onPressed: () => _openMoreOptionsSheet(def, tokens),
-                            icon: Icon(
-                              Icons.more_vert_rounded,
-                              color: topBarFg,
-                              size: 20,
-                            ),
-                          ),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              minWidth: 64,
-                              minHeight: 36,
-                            ),
-                            child: FilledButton(
-                              key: const Key('editor_save_button'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: saveBtnBg,
-                                foregroundColor: saveBtnFg,
-                                visualDensity: VisualDensity.compact,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                ),
-                              ),
-                              onPressed: _saving
-                                  ? null
-                                  : () => _persistEntry(
-                                        showFeedback: true,
-                                        popAfter: true,
-                                      ),
-                              child: _saving
-                                  ? SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: saveBtnFg,
-                                      ),
-                                    )
-                                  : const Text(
-                                      'Save',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(fontWeight: FontWeight.w800),
+                          if (_isStamped)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: Row(
+                                key: const Key('sanctuary_readonly_badge'),
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.lock_outline_rounded,
+                                    size: 14,
+                                    color: topBarFg,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'Read-only',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: topBarFg,
                                     ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else ...[
+                            IconButton(
+                              key: const Key('editor_more_options_button'),
+                              visualDensity: VisualDensity.compact,
+                              tooltip: 'More Options',
+                              onPressed: () => _openMoreOptionsSheet(def, tokens),
+                              icon: Icon(
+                                Icons.more_vert_rounded,
+                                color: topBarFg,
+                                size: 20,
+                              ),
                             ),
-                          ),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minWidth: 64,
+                                minHeight: 36,
+                              ),
+                              child: FilledButton(
+                                key: const Key('editor_save_button'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: saveBtnBg,
+                                  foregroundColor: saveBtnFg,
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 8,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(18),
+                                  ),
+                                ),
+                                onPressed: _saving
+                                    ? null
+                                    : () => _persistEntry(
+                                          showFeedback: true,
+                                          popAfter: true,
+                                        ),
+                                child: _saving
+                                    ? SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: saveBtnFg,
+                                        ),
+                                      )
+                                    : const Text(
+                                        'Save',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -2472,6 +2521,7 @@ class _SanctuaryEntryEditorScreenState
                 // Typewriter switches cleanly between its brass Lighting Deck and the
                 // Classic Rich Text Bar via "Aa" (and auto-uses the slim Classic Bar on
                 // narrow/keyboard-cramped viewports < 395dp).
+                if (!_isStamped)
                 Builder(
                   builder: (context) {
                     final availH = MediaQuery.sizeOf(context).height -

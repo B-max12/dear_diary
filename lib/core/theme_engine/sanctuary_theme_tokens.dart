@@ -248,7 +248,26 @@ abstract final class SanctuaryThemeRegistry {
       heroScrimBottom: Color(0xFF1C1917),
       isGlass: false,
     ),
-    assets: _storybookAssets,
+    assets: _classicAssets,
+  );
+
+  static const SanctuaryAssets _classicAssets = SanctuaryAssets(
+    heroDay: 'assets/themes/classic/headers/hero_day.webp',
+    heroNight: 'assets/themes/classic/headers/hero_night.webp',
+    paperTextureDay: 'assets/themes/storybook/textures/parchment_tile.webp',
+    paperTextureNight: 'assets/themes/storybook/textures/parchment_tile.webp',
+    leatherTexture: 'assets/themes/storybook/textures/leather_tile.webp',
+    moodAssets: {
+      'happy': 'assets/themes/storybook/moods/happy.webp',
+      'calm': 'assets/themes/storybook/moods/calm.webp',
+      'sad': 'assets/themes/storybook/moods/sad.webp',
+      'tired': 'assets/themes/storybook/moods/tired.webp',
+      'loved': 'assets/themes/storybook/moods/loved.webp',
+    },
+    entryArtPool: [
+      'assets/themes/classic/headers/hero_day.webp',
+      'assets/themes/classic/headers/hero_night.webp',
+    ],
   );
 
   // ── 2. STORYBOOK (Primary Illustrated Personal Sanctuary) ────────────

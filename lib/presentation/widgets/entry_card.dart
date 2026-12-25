@@ -21,6 +21,7 @@ class EntryCard extends ConsumerWidget {
     this.onLongPress,
     this.selected = false,
     this.selectionMode = false,
+    this.showDate = false,
   });
 
   final DiaryEntry entry;
@@ -30,6 +31,7 @@ class EntryCard extends ConsumerWidget {
   final VoidCallback? onLongPress;
   final bool selected;
   final bool selectionMode;
+  final bool showDate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -38,10 +40,14 @@ class EntryCard extends ConsumerWidget {
     final custom = ref.watch(appCustomizationsProvider);
     final dayColor = custom.dayColorFor(entry.entryDate);
     final title = (entry.title ?? '').trim();
-    final snippet = entry.content.trim();
+    final snippet = entry.content
+        .replaceAll('**', '')
+        .replaceAll('__', '')
+        .trim();
     final moodIcon = mood?.icon ?? '📝';
 
     final metaParts = <String>[
+      if (showDate) DiaryDateFormat.shortDate(entry.entryDate),
       if (custom.listShowTime) DiaryDateFormat.time(entry.createdAt),
       if (custom.listShowWordCount) '${entry.wordCount} words',
     ];
