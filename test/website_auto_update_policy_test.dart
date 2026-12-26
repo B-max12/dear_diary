@@ -50,6 +50,12 @@ class _FakeInstaller implements WebsiteApkInstaller {
   Future<String?> getInstalledSigningCertSha256() async => installedCert;
 
   @override
+  Future<InstalledAndroidAppInfo?> getInstalledAppInfo() async => null;
+
+  @override
+  Future<Directory?> getUpdateCacheDirectory() async => null;
+
+  @override
   Future<ApkInstallOutcome> requestExplicitInstall({
     required File verifiedApk,
     required AppReleaseMetadata metadata,

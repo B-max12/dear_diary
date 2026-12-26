@@ -19,6 +19,10 @@ enum ApkInstallOutcome {
   launchedConfirmation,
   permissionDenied,
   signatureMismatch,
+  packageMismatch,
+  downgradeBlocked,
+  abiMismatch,
+  invalidApk,
   cancelled,
   unsupportedPlatform,
 }
@@ -66,10 +70,16 @@ class PlatformWebsiteUpdateScheduler implements WebsiteUpdateScheduler {
   }
 }
 
-/// Interface for invoking explicit Android package installation after integrity
-/// and signing verification (NEVER performs silent installs).
+/// Interface for inspecting installed Android app identity and invoking explicit
+/// Android package installation after integrity and signing verification.
+/// NEVER performs silent installs, forces uninstall, or clears app data.
 abstract class WebsiteApkInstaller {
   Future<String?> getInstalledSigningCertSha256();
+
+  Future<InstalledAndroidAppInfo?> getInstalledAppInfo() async => null;
+
+  Future<Directory?> getUpdateCacheDirectory() async => null;
+
   Future<ApkInstallOutcome> requestExplicitInstall({
     required File verifiedApk,
     required AppReleaseMetadata metadata,
@@ -77,15 +87,51 @@ abstract class WebsiteApkInstaller {
 }
 
 class PlatformWebsiteApkInstaller implements WebsiteApkInstaller {
-  const PlatformWebsiteApkInstaller();
+  const PlatformWebsiteApkInstaller({this.isAndroidOverride});
 
   static const MethodChannel _channel =
       MethodChannel('com.yourname.deardiary/website_updater');
 
+  final bool? isAndroidOverride;
+
+  bool get _isAndroid => isAndroidOverride ?? Platform.isAndroid;
+
+  @override
+  Future<InstalledAndroidAppInfo?> getInstalledAppInfo() async {
+    if (!_isAndroid) return null;
+    try {
+      final raw =
+          await _channel.invokeMethod<Map<Object?, Object?>>('getInstalledAppInfo');
+      if (raw == null) return null;
+      return InstalledAndroidAppInfo.fromMap(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Future<String?> getInstalledSigningCertSha256() async {
+    if (!_isAndroid) return null;
     try {
-      return await _channel.invokeMethod<String>('getInstalledSigningSha256');
+      final cert = await _channel.invokeMethod<String>('getInstalledSigningSha256');
+      if (cert == null || cert.trim().isEmpty) return null;
+      return cert.trim().toLowerCase().replaceAll(':', '');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<Directory?> getUpdateCacheDirectory() async {
+    if (!_isAndroid) return null;
+    try {
+      final path = await _channel.invokeMethod<String>('getUpdateCacheDir');
+      if (path == null || path.trim().isEmpty) return null;
+      final dir = Directory(path.trim());
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+      return dir;
     } catch (_) {
       return null;
     }
@@ -96,7 +142,7 @@ class PlatformWebsiteApkInstaller implements WebsiteApkInstaller {
     required File verifiedApk,
     required AppReleaseMetadata metadata,
   }) async {
-    if (!Platform.isAndroid) {
+    if (!_isAndroid) {
       return ApkInstallOutcome.unsupportedPlatform;
     }
     try {
@@ -104,11 +150,16 @@ class PlatformWebsiteApkInstaller implements WebsiteApkInstaller {
         'filePath': verifiedApk.path,
         'packageId': metadata.packageId,
         'expectedSigningSha256': metadata.signingCertSha256,
+        'minVersionCode': metadata.versionCode,
       });
       return switch (result) {
         'launched' => ApkInstallOutcome.launchedConfirmation,
         'permission_denied' => ApkInstallOutcome.permissionDenied,
         'signature_mismatch' => ApkInstallOutcome.signatureMismatch,
+        'package_mismatch' => ApkInstallOutcome.packageMismatch,
+        'downgrade_blocked' => ApkInstallOutcome.downgradeBlocked,
+        'abi_mismatch' => ApkInstallOutcome.abiMismatch,
+        'invalid_apk' => ApkInstallOutcome.invalidApk,
         'cancelled' => ApkInstallOutcome.cancelled,
         _ => ApkInstallOutcome.unsupportedPlatform,
       };
@@ -228,12 +279,15 @@ class WebsiteUpdateState {
 /// Enforces:
 /// - Default ON for official website release builds ONLY.
 /// - Zero automatic requests or tasks on Play Store (`play`) or debug builds.
+/// - Reads actual installed Android `versionCode`, ABI, supported ABIs, SDK,
+///   and signing certificate natively before selecting or installing updates.
 /// - Unique network-constrained 24h task + deduplicated overdue foreground check.
 /// - Separate persistence for `lastAttemptAtUtc` and `lastSuccessfulCheckAtUtc`.
 /// - Opt-out cancels scheduled work & blocks automatic foreground checks while
 ///   keeping manual `Check for Updates` available on demand.
 /// - Dismissing a version suppresses notices until the next daily check.
 /// - NEVER downloads an APK automatically — download runs ONLY on user tap.
+/// - NEVER forces uninstall or clears app data.
 class WebsiteUpdateCoordinator extends Notifier<WebsiteUpdateState> {
   WebsiteUpdateCoordinator({
     AppUpdateService? updateService,
@@ -245,6 +299,8 @@ class WebsiteUpdateCoordinator extends Notifier<WebsiteUpdateState> {
     this.isDebugBuild = kDebugMode,
     this.currentVersionCode = AppConstants.appVersionCode,
     this.deviceAndroidSdk,
+    this.installedAbi,
+    this.supportedAbis = const <String>[],
   })  : _updateService = updateService ??
             AppUpdateService(channel: channel),
         _scheduler = scheduler ?? const PlatformWebsiteUpdateScheduler(),
@@ -268,10 +324,13 @@ class WebsiteUpdateCoordinator extends Notifier<WebsiteUpdateState> {
   final bool isDebugBuild;
   final int currentVersionCode;
   final int? deviceAndroidSdk;
+  final String? installedAbi;
+  final List<String> supportedAbis;
 
   Future<UpdateCheckResult?>? _inFlightCheck;
   bool _cancelDownloadFlag = false;
   bool _hydrated = false;
+  InstalledAndroidAppInfo? _cachedInstalledInfo;
 
   static Future<bool> _defaultNetworkProbe() async {
     try {
@@ -281,6 +340,19 @@ class WebsiteUpdateCoordinator extends Notifier<WebsiteUpdateState> {
     } catch (_) {
       return false;
     }
+  }
+
+  Future<InstalledAndroidAppInfo?> _resolveInstalledAppInfo() async {
+    if (_cachedInstalledInfo != null) return _cachedInstalledInfo;
+    try {
+      _cachedInstalledInfo = await _installer.getInstalledAppInfo();
+    } catch (_) {}
+    return _cachedInstalledInfo;
+  }
+
+  int _effectiveVersionCode(InstalledAndroidAppInfo? info) {
+    if (info != null && info.versionCode > 0) return info.versionCode;
+    return currentVersionCode;
   }
 
   @override
@@ -300,6 +372,8 @@ class WebsiteUpdateCoordinator extends Notifier<WebsiteUpdateState> {
   Future<void> hydrate() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final installedInfo = await _resolveInstalledAppInfo();
+      final effectiveCode = _effectiveVersionCode(installedInfo);
       final supported = state.isAutoPolicySupported;
       final savedAuto = prefs.getBool(_prefAutoEnabled);
       final autoEnabled = supported ? (savedAuto ?? true) : false;
@@ -315,8 +389,11 @@ class WebsiteUpdateCoordinator extends Notifier<WebsiteUpdateState> {
         try {
           final parsed =
               AppReleaseMetadata.fromJson(jsonDecode(pendingRaw) as Map<String, dynamic>);
-          if (parsed.versionCode > currentVersionCode) {
+          if (parsed.versionCode > effectiveCode) {
             pending = parsed;
+          } else {
+            // In-place upgrade succeeded — clear stale pending notice!
+            await prefs.remove(_prefPendingRelease);
           }
         } catch (_) {}
       }
@@ -456,11 +533,32 @@ class WebsiteUpdateCoordinator extends Notifier<WebsiteUpdateState> {
     );
     await _saveTimestamp(_prefLastAttemptMs, attemptTime);
 
-    final installedCert = await _installer.getInstalledSigningCertSha256();
+    final installedInfo = await _resolveInstalledAppInfo();
+    final installedCert = (installedInfo != null &&
+            installedInfo.signingCertSha256.isNotEmpty)
+        ? installedInfo.signingCertSha256
+        : await _installer.getInstalledSigningCertSha256();
+    final effectiveCode = _effectiveVersionCode(installedInfo);
+    final effectiveSdk = (installedInfo != null && installedInfo.sdkInt > 0)
+        ? installedInfo.sdkInt
+        : deviceAndroidSdk;
+    final effectiveAbi = installedInfo?.installedAbi ?? installedAbi;
+    final effectiveSupportedAbis = (installedInfo != null &&
+            installedInfo.supportedAbis.isNotEmpty)
+        ? installedInfo.supportedAbis
+        : supportedAbis;
+    final effectivePkg =
+        (installedInfo != null && installedInfo.packageId.isNotEmpty)
+            ? installedInfo.packageId
+            : null;
+
     final result = await _updateService.checkForUpdates(
-      currentVersionCode: currentVersionCode,
-      deviceAndroidSdk: deviceAndroidSdk,
+      currentVersionCode: effectiveCode,
+      deviceAndroidSdk: effectiveSdk,
       installedSigningCertSha256: installedCert,
+      installedAbi: effectiveAbi,
+      supportedAbis: effectiveSupportedAbis,
+      installedPackageId: effectivePkg,
     );
 
     if (result.error != null) {
@@ -485,7 +583,8 @@ class WebsiteUpdateCoordinator extends Notifier<WebsiteUpdateState> {
         lastSuccessfulCheckAtUtc: successTime,
         availableRelease: result.release,
         clearDismissed: shouldClearDismiss,
-        statusMessage: 'Version ${result.release!.versionName} is available.',
+        statusMessage:
+            'Version ${result.release!.versionName} (${result.release!.selectedAbi}) is available.',
       );
     } else {
       await _clearPendingRelease();
@@ -525,14 +624,16 @@ class WebsiteUpdateCoordinator extends Notifier<WebsiteUpdateState> {
     } catch (_) {}
   }
 
-  /// User-initiated APK download & integrity verification. NEVER invoked
-  /// automatically during background or foreground checks.
+  /// User-initiated streaming APK download & integrity verification. NEVER
+  /// invoked automatically during background or foreground checks.
   Future<File?> downloadAvailableRelease({Directory? targetDir}) async {
     final release = state.availableRelease;
     if (!state.isWebsiteChannel || release == null || state.isDownloading) {
       return null;
     }
-    if (release.versionCode <= currentVersionCode) {
+    final installedInfo = await _resolveInstalledAppInfo();
+    final effectiveCode = _effectiveVersionCode(installedInfo);
+    if (release.versionCode <= effectiveCode) {
       state = state.copyWith(
         errorMessage: 'Downgrade blocked: release is not newer than installed build.',
       );
@@ -545,13 +646,16 @@ class WebsiteUpdateCoordinator extends Notifier<WebsiteUpdateState> {
       downloadProgress: 0.0,
       clearVerifiedApk: true,
       clearErrorMessage: true,
-      statusMessage: 'Downloading v${release.versionName}…',
+      statusMessage:
+          'Downloading v${release.versionName} (${release.selectedAbi})…',
     );
 
     try {
+      final resolvedDir =
+          targetDir ?? await _installer.getUpdateCacheDirectory();
       final file = await _updateService.downloadAndVerifyApk(
         release: release,
-        targetDir: targetDir,
+        targetDir: resolvedDir,
         onProgress: (p) {
           state = state.copyWith(downloadProgress: p);
         },
@@ -584,7 +688,8 @@ class WebsiteUpdateCoordinator extends Notifier<WebsiteUpdateState> {
   }
 
   /// Hands a locally verified APK to the explicit Android installer UI after
-  /// confirming signing identity and version upgrade.
+  /// confirming package ID, signing identity, ABI compatibility, and strictly
+  /// increasing versionCode. Never forces uninstall or clears app data.
   Future<ApkInstallOutcome> launchVerifiedInstall() async {
     final path = state.verifiedApkPath;
     final release = state.availableRelease;
@@ -600,6 +705,17 @@ class WebsiteUpdateCoordinator extends Notifier<WebsiteUpdateState> {
       return ApkInstallOutcome.cancelled;
     }
 
+    final installedInfo = await _resolveInstalledAppInfo();
+    final effectiveCode = _effectiveVersionCode(installedInfo);
+    if (release.versionCode <= effectiveCode) {
+      state = state.copyWith(
+        clearVerifiedApk: true,
+        errorMessage:
+            'Install blocked: downloaded APK version is not newer than this installation.',
+      );
+      return ApkInstallOutcome.downgradeBlocked;
+    }
+
     final outcome = await _installer.requestExplicitInstall(
       verifiedApk: file,
       metadata: release,
@@ -607,6 +723,7 @@ class WebsiteUpdateCoordinator extends Notifier<WebsiteUpdateState> {
     switch (outcome) {
       case ApkInstallOutcome.launchedConfirmation:
         state = state.copyWith(
+          clearErrorMessage: true,
           statusMessage: 'Android installer opened for your confirmation.',
         );
       case ApkInstallOutcome.permissionDenied:
@@ -619,6 +736,30 @@ class WebsiteUpdateCoordinator extends Notifier<WebsiteUpdateState> {
           clearVerifiedApk: true,
           errorMessage:
               'Install blocked: APK signing certificate does not match this installation.',
+        );
+      case ApkInstallOutcome.packageMismatch:
+        state = state.copyWith(
+          clearVerifiedApk: true,
+          errorMessage:
+              'Install blocked: APK package ID does not match Dear Diary.',
+        );
+      case ApkInstallOutcome.downgradeBlocked:
+        state = state.copyWith(
+          clearVerifiedApk: true,
+          errorMessage:
+              'Install blocked: APK versionCode is not newer than this installation.',
+        );
+      case ApkInstallOutcome.abiMismatch:
+        state = state.copyWith(
+          clearVerifiedApk: true,
+          errorMessage:
+              'Install blocked: downloaded APK architecture is incompatible with this device.',
+        );
+      case ApkInstallOutcome.invalidApk:
+        state = state.copyWith(
+          clearVerifiedApk: true,
+          errorMessage:
+              'Install blocked: downloaded APK file is invalid or corrupted.',
         );
       case ApkInstallOutcome.cancelled:
         state = state.copyWith(statusMessage: 'Installation cancelled.');

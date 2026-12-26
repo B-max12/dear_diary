@@ -48,7 +48,6 @@ jobs:
           ref_type = os.environ.get("REF_TYPE", "")
           ref_name = os.environ.get("REF_NAME", "")
 
-          # Read base MAJOR.MINOR.PATCH+BUILD from pubspec.yaml
           with open("pubspec.yaml", "r", encoding="utf-8") as f:
               text = f.read()
           m = re.search(r"^version:\s*([0-9]+)\.([0-9]+)\.([0-9]+)(?:\+([0-9]+))?", text, re.M)
@@ -100,9 +99,30 @@ jobs:
           PY
           cat "$GITHUB_OUTPUT"
 
-  build-android:
-    name: Build Android (APKs & AAB)
+  verify-ci:
+    name: Verify Static Analysis & Full CI Test Suite
     needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Static analysis
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run full CI test suite
+        run: flutter test test/sanctuary_theme_engine_test.dart test/new_screens_sequence_test.dart test/backup_snapshot_test.dart test/dear_diary_2_0_test.dart test/today_screen_test.dart test/routing_test.dart test/widget_smoke_test.dart test/typewriter_t1_t4_repro_test.dart test/gratitude_jar_reliability_test.dart test/calendar_and_safina_test.dart test/guided_writing_and_navigation_test.dart test/backup_community_update_test.dart test/nov8_e2e_workflow_test.dart test/v7_release_upgrades_test.dart test/wax_studio_and_v609_test.dart test/v2_writing_shortcuts_safina_insights_test.dart test/website_auto_update_policy_test.dart test/android_updater_v701_test.dart test/in_place_upgrade_preservation_test.dart
+
+  build-android:
+    name: Build & Verify Android (APKs & AAB)
+    needs: [prepare, verify-ci]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -150,18 +170,33 @@ jobs:
           }
           EOF
 
-      - name: Restore Android signing keystore (matches Google OAuth SHA-1)
+      - name: Restore production Android signing keystore (fail closed — never debug fallback)
+        id: keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            mkdir -p ~/.android
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/release-keystore.jks
-            cp android/release-keystore.jks ~/.android/debug.keystore
-            keytool -list -v -keystore android/release-keystore.jks -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:"
-          else
-            echo "Warning: ANDROID_KEYSTORE_BASE64 secret not set; using default runner debug keystore."
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing. Refusing to fall back to debug signing for a production release."
+            exit 1
           fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/release-keystore.jks
+          if [ ! -s android/release-keystore.jks ]; then
+            echo "::error::Decoded android/release-keystore.jks is empty."
+            exit 1
+          fi
+          ALIAS="${ANDROID_KEY_ALIAS:-androiddebugkey}"
+          PASS="${ANDROID_KEYSTORE_PASSWORD:-android}"
+          SHA256_RAW=$(keytool -list -v -keystore android/release-keystore.jks -alias "$ALIAS" -storepass "$PASS" | grep -m1 "SHA256:" | sed 's/.*SHA256:[[:space:]]*//')
+          SHA256_HEX=$(echo "$SHA256_RAW" | tr -d ':\r\n ' | tr '[:upper:]' '[:lower:]')
+          if ! echo "$SHA256_HEX" | grep -Eq '^[a-f0-9]{64}$'; then
+            echo "::error::Failed to extract valid SHA-256 fingerprint from production keystore."
+            exit 1
+          fi
+          echo "Verified production keystore certificate SHA-256: $SHA256_HEX"
+          echo "cert_sha256=$SHA256_HEX" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
         run: flutter pub get
@@ -169,39 +204,178 @@ jobs:
       - name: Build Android Universal APK, Split-ABI APKs & App Bundle
         env:
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          TAG: ${{ needs.prepare.outputs.tag }}
         run: |
+          CERT_SHA256="${{ steps.keystore.outputs.cert_sha256 }}"
+          mkdir -p release-assets
+
           flutter build apk --release \
             --build-name=${{ needs.prepare.outputs.build_name }} \
             --build-number=${{ needs.prepare.outputs.build_number }} \
-            --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} \
-            --dart-define=GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }} \
-            --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}
+            --dart-define=DISTRIBUTION_CHANNEL=website \
+            --dart-define=RELEASE_SIGNING_SHA256="$CERT_SHA256" \
+            --dart-define=GOOGLE_CLIENT_ID="${{ secrets.GOOGLE_CLIENT_ID }}" \
+            --dart-define=GOOGLE_WEB_CLIENT_ID="${{ secrets.GOOGLE_WEB_CLIENT_ID }}" \
+            --dart-define=GOOGLE_MAPS_API_KEY="${{ secrets.GOOGLE_MAPS_API_KEY }}"
+          cp build/app/outputs/flutter-apk/app-release.apk "release-assets/dear-diary-${TAG}-android-universal.apk"
+
           flutter build apk --release --split-per-abi \
             --build-name=${{ needs.prepare.outputs.build_name }} \
             --build-number=${{ needs.prepare.outputs.build_number }} \
-            --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} \
-            --dart-define=GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }} \
-            --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}
-          flutter build appbundle --release \
-            --build-name=${{ needs.prepare.outputs.build_name }} \
-            --build-number=${{ needs.prepare.outputs.build_number }} \
-            --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} \
-            --dart-define=GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }} \
-            --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}
-
-      - name: Verify signed APK certificate SHA-1 & Package Android artifacts
-        run: |
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
-          if [ -n "$APKSIGNER" ]; then
-            "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
-          fi
-          TAG="${{ needs.prepare.outputs.tag }}"
-          mkdir -p release-assets
-          cp build/app/outputs/flutter-apk/app-release.apk "release-assets/dear-diary-${TAG}-android-universal.apk"
+            --dart-define=DISTRIBUTION_CHANNEL=website \
+            --dart-define=RELEASE_SIGNING_SHA256="$CERT_SHA256" \
+            --dart-define=GOOGLE_CLIENT_ID="${{ secrets.GOOGLE_CLIENT_ID }}" \
+            --dart-define=GOOGLE_WEB_CLIENT_ID="${{ secrets.GOOGLE_WEB_CLIENT_ID }}" \
+            --dart-define=GOOGLE_MAPS_API_KEY="${{ secrets.GOOGLE_MAPS_API_KEY }}"
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "release-assets/dear-diary-${TAG}-android-arm64-v8a.apk"
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "release-assets/dear-diary-${TAG}-android-armeabi-v7a.apk"
           cp build/app/outputs/flutter-apk/app-x86_64-release.apk "release-assets/dear-diary-${TAG}-android-x86_64.apk"
+
+          flutter build appbundle --release \
+            --build-name=${{ needs.prepare.outputs.build_name }} \
+            --build-number=${{ needs.prepare.outputs.build_number }} \
+            --dart-define=DISTRIBUTION_CHANNEL=play \
+            --dart-define=RELEASE_SIGNING_SHA256="$CERT_SHA256" \
+            --dart-define=GOOGLE_CLIENT_ID="${{ secrets.GOOGLE_CLIENT_ID }}" \
+            --dart-define=GOOGLE_WEB_CLIENT_ID="${{ secrets.GOOGLE_WEB_CLIENT_ID }}" \
+            --dart-define=GOOGLE_MAPS_API_KEY="${{ secrets.GOOGLE_MAPS_API_KEY }}"
           cp build/app/outputs/bundle/release/app-release.aab "release-assets/dear-diary-${TAG}-android.aab"
+
+      - name: Verify every signed APK & AAB and generate candidate multi-ABI manifest
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          BUILD_NAME: ${{ needs.prepare.outputs.build_name }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+          EXPECTED_CERT: ${{ steps.keystore.outputs.cert_sha256 }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import glob, hashlib, json, os, re, subprocess, zipfile
+
+          tag = os.environ["TAG"]
+          build_name = os.environ["BUILD_NAME"]
+          base_code = int(os.environ["BUILD_NUMBER"])
+          expected_cert = os.environ["EXPECTED_CERT"].lower()
+          repo = os.environ["REPO"]
+          android_home = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or ""
+
+          def find_tool(name):
+              hits = sorted(glob.glob(os.path.join(android_home, "build-tools", "*", name)))
+              if not hits:
+                  raise SystemExit(f"Required Android build-tool not found: {name}")
+              return hits[-1]
+
+          apksigner = find_tool("apksigner")
+          aapt2 = find_tool("aapt2")
+
+          specs = [
+              ("universal", f"release-assets/dear-diary-{tag}-android-universal.apk", {"arm64-v8a", "armeabi-v7a", "x86_64"}, base_code),
+              ("arm64-v8a", f"release-assets/dear-diary-{tag}-android-arm64-v8a.apk", {"arm64-v8a"}, 2000 + base_code),
+              ("armeabi-v7a", f"release-assets/dear-diary-{tag}-android-armeabi-v7a.apk", {"armeabi-v7a"}, 1000 + base_code),
+              ("x86_64", f"release-assets/dear-diary-{tag}-android-x86_64.apk", {"x86_64"}, 4000 + base_code),
+          ]
+
+          artifacts = {}
+          for abi, path, required_abis, expected_code in specs:
+              if not os.path.isfile(path) or os.path.getsize(path) < 1024 * 1024:
+                  raise SystemExit(f"Missing or suspiciously small APK: {path}")
+
+              # 1. Verify signature matches production keystore
+              sig_out = subprocess.check_output([apksigner, "verify", "--print-certs", path], text=True)
+              m_cert = re.search(r"SHA-256 digest:\s*([a-fA-F0-9]{64})", sig_out)
+              if not m_cert:
+                  raise SystemExit(f"Could not read signer SHA-256 from {path}:\n{sig_out}")
+              actual_cert = m_cert.group(1).lower()
+              if actual_cert != expected_cert:
+                  raise SystemExit(f"Signer mismatch on {path}: got {actual_cert}, expected {expected_cert}")
+
+              # 2. Verify badging packageId, versionName, versionCode
+              badging = subprocess.check_output([aapt2, "dump", "badging", path], text=True)
+              m_pkg = re.search(r"package:\s+name='([^']+)'\s+versionCode='(\d+)'\s+versionName='([^']+)'", badging)
+              if not m_pkg:
+                  raise SystemExit(f"Could not parse badging package line for {path}")
+              pkg_name, vcode_str, vname = m_pkg.group(1), m_pkg.group(2), m_pkg.group(3)
+              vcode = int(vcode_str)
+              if pkg_name != "com.yourname.deardiary":
+                  raise SystemExit(f"Unexpected package ID in {path}: {pkg_name}")
+              if vname != build_name:
+                  raise SystemExit(f"Unexpected versionName in {path}: {vname} != {build_name}")
+              if vcode != expected_code:
+                  raise SystemExit(f"Unexpected versionCode in {path}: {vcode} != {expected_code}")
+
+              # 3. Verify Flutter libapp.so ABI entries inside APK
+              with zipfile.ZipFile(path, "r") as zf:
+                  app_abis = {
+                      name.split("/")[1]
+                      for name in zf.namelist()
+                      if name.startswith("lib/") and name.endswith("/libapp.so")
+                  }
+              if app_abis != required_abis:
+                  raise SystemExit(f"ABI mismatch in {path}: found {app_abis}, expected {required_abis}")
+
+              # 4. Compute SHA-256 & record candidate manifest entry
+              h = hashlib.sha256()
+              with open(path, "rb") as fh:
+                  for chunk in iter(lambda: fh.read(65536), b""):
+                      h.update(chunk)
+              digest = h.hexdigest()
+              size = os.path.getsize(path)
+              filename = os.path.basename(path)
+              artifacts[abi] = {
+                  "abi": abi,
+                  "versionCode": vcode,
+                  "apkUrl": f"https://github.com/{repo}/releases/download/{tag}/{filename}",
+                  "sha256": digest,
+                  "sizeBytes": size,
+              }
+              print(f"VERIFIED {filename}: code={vcode} abi={sorted(app_abis)} size={size} sha256={digest}")
+
+          # 5. Verify signed App Bundle (.aab) integrity & exact signer SHA-256
+          aab_path = f"release-assets/dear-diary-{tag}-android.aab"
+          if not os.path.isfile(aab_path) or os.path.getsize(aab_path) < 1024 * 1024:
+              raise SystemExit(f"Missing or suspiciously small AAB: {aab_path}")
+          verify_out = subprocess.check_output(["jarsigner", "-verify", aab_path], text=True)
+          if "jar verified." not in verify_out:
+              raise SystemExit(f"AAB signature verification failed for {aab_path}:\n{verify_out}")
+          aab_cert_out = subprocess.check_output(
+              ["keytool", "-J-Duser.language=en", "-printcert", "-jarfile", aab_path],
+              text=True,
+          )
+          m_aab_cert = re.search(r"SHA256:\s*([0-9A-Fa-f:]+)", aab_cert_out)
+          if not m_aab_cert:
+              raise SystemExit(f"Could not extract SHA-256 cert from {aab_path}:\n{aab_cert_out}")
+          aab_cert = m_aab_cert.group(1).replace(":", "").lower()
+          if aab_cert != expected_cert:
+              raise SystemExit(f"AAB signer mismatch on {aab_path}: got {aab_cert}, expected {expected_cert}")
+          print(f"VERIFIED {os.path.basename(aab_path)} signature OK (cert={aab_cert})")
+
+          # 6. Write candidate multi-ABI release manifest (do NOT publish to live website automatically)
+          changelog = ""
+          if os.path.isfile("RELEASE_NOTES.md"):
+              with open("RELEASE_NOTES.md", "r", encoding="utf-8") as rf:
+                  changelog = rf.read().strip()[:1500]
+          univ = artifacts["universal"]
+          manifest = {
+              "packageId": "com.yourname.deardiary",
+              "versionName": build_name,
+              "versionCode": univ["versionCode"],
+              "apkUrl": univ["apkUrl"],
+              "sha256": univ["sha256"],
+              "sizeBytes": univ["sizeBytes"],
+              "signingCertSha256": expected_cert,
+              "minAndroidSdk": 26,
+              "changelog": changelog,
+              "artifacts": artifacts,
+          }
+          manifest_path = f"release-assets/dear-diary-{tag}-release-manifest.json"
+          with open(manifest_path, "w", encoding="utf-8") as mf:
+              json.dump(manifest, mf, indent=2)
+              mf.write("\n")
+          print(f"Wrote candidate manifest: {manifest_path}")
+          PY
 
       - uses: actions/upload-artifact@v4
         with:
@@ -209,8 +383,8 @@ jobs:
           path: release-assets/*
 
   build-ios:
-    name: Build iOS (Unsigned IPA)
-    needs: prepare
+    name: Build & Verify iOS (Unsigned IPA)
+    needs: [prepare, verify-ci]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -237,13 +411,16 @@ jobs:
             --dart-define=GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }} \
             --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}
 
-      - name: Package unsigned IPA
+      - name: Package & verify unsigned IPA
         run: |
           TAG="${{ needs.prepare.outputs.tag }}"
           mkdir -p release-assets Payload
           cp -r build/ios/iphoneos/Runner.app Payload/Runner.app
-          zip -qry "release-assets/dear-diary-${TAG}-ios-unsigned.ipa" Payload
+          IPA="release-assets/dear-diary-${TAG}-ios-unsigned.ipa"
+          zip -qry "$IPA" Payload
           rm -rf Payload
+          test -s "$IPA"
+          unzip -tq "$IPA"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -251,8 +428,8 @@ jobs:
           path: release-assets/*
 
   build-linux:
-    name: Build Linux (x86_64)
-    needs: prepare
+    name: Build & Verify Linux (x86_64)
+    needs: [prepare, verify-ci]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -281,11 +458,14 @@ jobs:
             --dart-define=GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }} \
             --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}
 
-      - name: Package Linux tarball
+      - name: Package & verify Linux tarball
         run: |
           TAG="${{ needs.prepare.outputs.tag }}"
           mkdir -p release-assets
-          tar -czf "release-assets/dear-diary-${TAG}-linux-x86_64.tar.gz" -C build/linux/x64/release/bundle .
+          TAR="release-assets/dear-diary-${TAG}-linux-x86_64.tar.gz"
+          tar -czf "$TAR" -C build/linux/x64/release/bundle .
+          test -s "$TAR"
+          tar -tzf "$TAR" | grep -q "dear_diary"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -293,8 +473,8 @@ jobs:
           path: release-assets/*
 
   build-windows:
-    name: Build Windows (x86_64)
-    needs: prepare
+    name: Build & Verify Windows (x86_64)
+    needs: [prepare, verify-ci]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -314,13 +494,18 @@ jobs:
             --dart-define=GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }} `
             --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}
 
-      - name: Package Windows portable zip
+      - name: Package & verify Windows portable zip
         shell: pwsh
         run: |
           $tag = "${{ needs.prepare.outputs.tag }}"
           $outDir = "release-assets"
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "$outDir/dear-diary-$tag-windows-x86_64-portable.zip" -Force
+          $zip = "$outDir/dear-diary-$tag-windows-x86_64-portable.zip"
+          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath $zip -Force
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip))
+          if ($archive.Entries.Count -lt 3) { throw "Windows archive has unexpectedly few entries." }
+          $archive.Dispose()
 
       - uses: actions/upload-artifact@v4
         with:
@@ -328,8 +513,8 @@ jobs:
           path: release-assets/*
 
   build-macos:
-    name: Build macOS (Apple Silicon)
-    needs: prepare
+    name: Build & Verify macOS (Apple Silicon)
+    needs: [prepare, verify-ci]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -349,13 +534,19 @@ jobs:
             --dart-define=GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }} \
             --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}
 
-      - name: Package macOS zip & dmg
+      - name: Package & verify macOS zip & dmg
         run: |
           TAG="${{ needs.prepare.outputs.tag }}"
           mkdir -p release-assets
           APP_PATH=$(find build/macos/Build/Products/Release -maxdepth 1 -name "*.app" | head -n 1)
-          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "release-assets/dear-diary-${TAG}-macos-arm64.zip"
-          hdiutil create -volname "Dear Diary ${TAG}" -srcfolder "$APP_PATH" -ov -format UDZO "release-assets/dear-diary-${TAG}-macos-arm64.dmg"
+          ZIP="release-assets/dear-diary-${TAG}-macos-arm64.zip"
+          DMG="release-assets/dear-diary-${TAG}-macos-arm64.dmg"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP"
+          hdiutil create -volname "Dear Diary ${TAG}" -srcfolder "$APP_PATH" -ov -format UDZO "$DMG"
+          test -s "$ZIP"
+          test -s "$DMG"
+          unzip -tq "$ZIP"
+          hdiutil verify "$DMG"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -363,16 +554,8 @@ jobs:
           path: release-assets/*
 
   publish-release:
-    name: Publish GitHub Release
-    needs: [prepare, build-android, build-ios, build-linux, build-windows, build-macos]
-    if: >-
-      always() &&
-      needs.prepare.result == 'success' &&
-      (needs.build-android.result == 'success' ||
-       needs.build-ios.result == 'success' ||
-       needs.build-linux.result == 'success' ||
-       needs.build-windows.result == 'success' ||
-       needs.build-macos.result == 'success')
+    name: Publish Verified GitHub Release
+    needs: [prepare, verify-ci, build-android, build-ios, build-linux, build-windows, build-macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -382,11 +565,29 @@ jobs:
           path: all-assets
           merge-multiple: true
 
-      - name: Generate SHA256SUMS & Publish Release
+      - name: Verify all platform artifacts, generate SHA256SUMS & publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ needs.prepare.outputs.tag }}"
+          for expected in \
+            "dear-diary-${TAG}-android-universal.apk" \
+            "dear-diary-${TAG}-android-arm64-v8a.apk" \
+            "dear-diary-${TAG}-android-armeabi-v7a.apk" \
+            "dear-diary-${TAG}-android-x86_64.apk" \
+            "dear-diary-${TAG}-android.aab" \
+            "dear-diary-${TAG}-release-manifest.json" \
+            "dear-diary-${TAG}-ios-unsigned.ipa" \
+            "dear-diary-${TAG}-linux-x86_64.tar.gz" \
+            "dear-diary-${TAG}-windows-x86_64-portable.zip" \
+            "dear-diary-${TAG}-macos-arm64.zip" \
+            "dear-diary-${TAG}-macos-arm64.dmg"; do
+            if [ ! -s "all-assets/$expected" ]; then
+              echo "::error::Required verified artifact missing before publish: $expected"
+              exit 1
+            fi
+          done
+
           cd all-assets
           sha256sum * > SHA256SUMS.txt
           cd ..

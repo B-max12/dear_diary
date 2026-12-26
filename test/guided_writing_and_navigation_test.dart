@@ -186,9 +186,7 @@ void main() {
       expect(StatisticsCalculator.calculate(entries: inMonth, now: now).totalEntries, 0);
     });
 
-    testWidgets('Statistics -> Back returns to More (actual origin) and More has no search gap', (
-      tester,
-    ) async {
+    Future<void> pumpMoreScreen(WidgetTester tester) async {
       final o = AppTestOverrides();
       addTearDown(o.dispose);
       final container = ProviderContainer(overrides: o.overrides);
@@ -222,14 +220,34 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+    }
 
-      // Verify gap below More search is removed: first card top is close to search field bottom
+    testWidgets('More search has no empty gap before the first card', (
+      tester,
+    ) async {
+      await pumpMoreScreen(tester);
+
+      // In v7+ the first top-level card is BunBun Study Buddy. Measure the card
+      // directly via its stable key to preserve the exact tight-gap assertion.
+      final firstCard = find.byKey(const Key('more_bunbun_card'));
+      expect(firstCard, findsOneWidget);
       final searchBottom = tester.getRect(find.byType(TextField)).bottom;
-      final firstCardTop = tester.getRect(find.text('Journal & Memories')).top;
-      expect(firstCardTop - searchBottom, lessThan(60.0),
-          reason: 'Empty gap below More search must be removed');
+      final firstCardTop = tester.getRect(firstCard).top;
+      expect(firstCardTop - searchBottom, greaterThanOrEqualTo(0.0));
+      expect(
+        firstCardTop - searchBottom,
+        lessThan(60.0),
+        reason: 'Empty gap below More search must be removed',
+      );
+    });
+
+    testWidgets('Statistics -> Back returns to More (actual origin)', (
+      tester,
+    ) async {
+      await pumpMoreScreen(tester);
 
       // Drill into Insights & Rituals -> open Statistics -> press Back -> back on More!
+      await tester.ensureVisible(find.text('Insights & Rituals'));
       await tester.tap(find.text('Insights & Rituals'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Statistics'));

@@ -664,7 +664,9 @@ class SettingsScreen extends ConsumerWidget {
                             FilledButton.icon(
                               icon: const Icon(Icons.download_rounded, size: 18),
                               label: Text(
-                                'Download v${updateState.availableRelease!.versionName}',
+                                updateState.availableRelease!.sizeBytes > 0
+                                    ? 'Download v${updateState.availableRelease!.versionName} (${(updateState.availableRelease!.sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB)'
+                                    : 'Download v${updateState.availableRelease!.versionName}',
                               ),
                               onPressed: () =>
                                   updateNotifier.downloadAvailableRelease(),

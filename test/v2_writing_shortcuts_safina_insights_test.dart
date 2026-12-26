@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,6 +33,9 @@ Future<void> _cleanUnmount(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 50));
+  PaintingBinding.instance.imageCache.clear();
+  PaintingBinding.instance.imageCache.clearLiveImages();
+  await tester.pump();
 }
 
 void main() {
@@ -172,6 +176,15 @@ void main() {
     });
 
     testWidgets('Theme Mode is consolidated into Customizations (no duplicate Theme Mode in Settings)', (tester) async {
+      // Request platform reduced-motion before mounting screens containing
+      // decorative AnimatedGifIcons so GIF decoders never schedule orphaned
+      // MultiFrameImageStreamCompleter callbacks across subsequent tests.
+      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+
       final env = AppTestOverrides();
       addTearDown(env.dispose);
 
@@ -203,6 +216,7 @@ void main() {
       expect(find.byKey(const Key('consolidated_theme_mode_tile')), findsOneWidget);
 
       await _cleanUnmount(tester);
+      expect(SchedulerBinding.instance.transientCallbackCount, 0);
     });
   });
 
@@ -297,6 +311,7 @@ void main() {
       expect(field.controller?.text, 'Keep this unsent draft safe');
 
       await _cleanUnmount(tester);
+      expect(SchedulerBinding.instance.transientCallbackCount, 0);
     });
 
     testWidgets('SanctuaryInsightsOverview renders period pills, Mood Flow, summary cards, and highlights across themes', (tester) async {

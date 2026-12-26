@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -85,6 +86,14 @@ void main() {
     testWidgets(
       'CustomizationsScreen shows Theme Mode ONLY in Classic and hides it in all 5 Sanctuary UIs',
       (tester) async {
+        // Request platform reduced-motion before mounting screens with
+        // decorative AnimatedGifIcons so no MultiFrameImageStreamCompleter
+        // frame callbacks leak into subsequent tests in this isolate.
+        tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+          tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
         SharedPreferences.setMockInitialValues({});
         final env = AppTestOverrides();
         addTearDown(env.dispose);
@@ -129,6 +138,13 @@ void main() {
           find.byKey(const Key('consolidated_theme_mode_tile')),
           findsOneWidget,
         );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 50));
+        PaintingBinding.instance.imageCache.clear();
+        PaintingBinding.instance.imageCache.clearLiveImages();
+        await tester.pump();
+        expect(SchedulerBinding.instance.transientCallbackCount, 0);
       },
     );
   });
@@ -189,6 +205,11 @@ void main() {
     });
 
     testWidgets('MoreScreen exposes a top-level 1-tap BunBun Study Buddy card', (tester) async {
+      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
       SharedPreferences.setMockInitialValues({});
       final env = AppTestOverrides();
       addTearDown(env.dispose);
@@ -203,6 +224,13 @@ void main() {
 
       expect(find.byKey(const Key('more_bunbun_card')), findsOneWidget);
       expect(find.text('BunBun Study Buddy'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+      PaintingBinding.instance.imageCache.clear();
+      PaintingBinding.instance.imageCache.clearLiveImages();
+      await tester.pump();
+      expect(SchedulerBinding.instance.transientCallbackCount, 0);
     });
   });
 
@@ -284,12 +312,12 @@ void main() {
     );
   });
 
-  group('v7.0.0 — Version Parity', () {
-    test('pubspec.yaml and AppConstants match v7.0.0+16', () {
+  group('v7.0.1 — Version Parity', () {
+    test('pubspec.yaml and AppConstants match v7.0.1+17', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 7.0.0+16'));
-      expect(AppConstants.appVersionName, '7.0.0');
-      expect(AppConstants.appVersionCode, 16);
+      expect(pubspec, contains('version: 7.0.1+17'));
+      expect(AppConstants.appVersionName, '7.0.1');
+      expect(AppConstants.appVersionCode, 17);
     });
   });
 }
