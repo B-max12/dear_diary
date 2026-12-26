@@ -196,12 +196,14 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: env.overrides,
-          child: MaterialApp(
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(disableAnimations: true),
-              child: child!,
+          child: const MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(
+                size: Size(800, 600),
+                disableAnimations: true,
+              ),
+              child: MoreScreen(),
             ),
-            home: const MoreScreen(),
           ),
         ),
       );
@@ -209,6 +211,9 @@ void main() {
 
       expect(find.byKey(const Key('more_bunbun_card')), findsOneWidget);
       expect(find.text('BunBun Study Buddy'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     });
   });
 
