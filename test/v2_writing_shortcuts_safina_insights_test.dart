@@ -21,6 +21,7 @@ import 'package:dear_diary/services/ai/core/ai_service.dart';
 import 'package:dear_diary/services/ai/providers/mock_provider.dart';
 
 import 'helpers/app_overrides.dart';
+import 'helpers/static_decorative_gif_bundle.dart';
 
 Future<void> _pumpFrames(WidgetTester tester, [int count = 5]) async {
   for (var i = 0; i < count; i++) {
@@ -240,6 +241,13 @@ void main() {
     });
 
     testWidgets('Safina empty landing renders exact 4 action cards and preserves unsent draft across rebuilds', (tester) async {
+      // Keep the navigation/draft regression independent of animated image
+      // scheduling by simulating the platform's reduced-motion setting.
+      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -254,6 +262,7 @@ void main() {
       await const CompanionProfile(memoryMode: SafinaMemoryMode.selectedDiaries)
           .saveToPrefs();
 
+      final staticAssets = StaticDecorativeGifBundle();
       final chatOverrides = [
         ...env.overrides,
         primaryAIProviderProvider.overrideWith((ref) async => MockProvider()),
@@ -266,7 +275,18 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: chatOverrides,
-          child: const MaterialApp(home: ChatScreen()),
+          child: MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(412, 915),
+                disableAnimations: true,
+              ),
+              child: DefaultAssetBundle(
+                bundle: staticAssets,
+                child: const ChatScreen(),
+              ),
+            ),
+          ),
         ),
       );
       await _pumpFrames(tester, 8);
@@ -288,7 +308,18 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: chatOverrides,
-          child: const MaterialApp(home: ChatScreen()),
+          child: MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(412, 915),
+                disableAnimations: true,
+              ),
+              child: DefaultAssetBundle(
+                bundle: staticAssets,
+                child: const ChatScreen(),
+              ),
+            ),
+          ),
         ),
       );
       await _pumpFrames(tester, 8);

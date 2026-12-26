@@ -27,6 +27,7 @@ import 'ai/chatbot_service_test.dart'
     show FakeChatRepository, FakeEmbeddingService, FakeStatisticsRepository;
 import 'ai/fake_diary_repository.dart';
 import 'helpers/app_overrides.dart';
+import 'helpers/static_decorative_gif_bundle.dart';
 
 class _CountingProvider implements AIProvider {
   int generateTextCalls = 0;
@@ -189,20 +190,42 @@ void main() {
     });
 
     testWidgets('MoreScreen exposes a top-level 1-tap BunBun Study Buddy card', (tester) async {
+      // This fixture checks access, not GIF playback. Request system reduced
+      // motion before mounting so framework and app animations agree.
+      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
       SharedPreferences.setMockInitialValues({});
       final env = AppTestOverrides();
       addTearDown(env.dispose);
 
+      final staticAssets = StaticDecorativeGifBundle();
       await tester.pumpWidget(
         ProviderScope(
           overrides: env.overrides,
-          child: const MaterialApp(home: MoreScreen()),
+          child: MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(800, 600),
+                disableAnimations: true,
+              ),
+              child: DefaultAssetBundle(
+                bundle: staticAssets,
+                child: const MoreScreen(),
+              ),
+            ),
+          ),
         ),
       );
       await tester.pump(const Duration(milliseconds: 80));
 
       expect(find.byKey(const Key('more_bunbun_card')), findsOneWidget);
       expect(find.text('BunBun Study Buddy'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     });
   });
 
@@ -236,7 +259,13 @@ void main() {
               ...env.overrides,
               aiServiceProvider.overrideWith((ref) => pendingAi.future),
             ],
-            child: const MaterialApp(home: ChatScreen()),
+            child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+            home: const ChatScreen(),
+          ),
           ),
         );
         // Single frame — must ALREADY show Safina landing & composer, ZERO blocking spinner!
