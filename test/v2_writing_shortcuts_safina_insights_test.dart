@@ -21,6 +21,7 @@ import 'package:dear_diary/services/ai/core/ai_service.dart';
 import 'package:dear_diary/services/ai/providers/mock_provider.dart';
 
 import 'helpers/app_overrides.dart';
+import 'helpers/static_decorative_gif_bundle.dart';
 
 Future<void> _pumpFrames(WidgetTester tester, [int count = 5]) async {
   for (var i = 0; i < count; i++) {
@@ -261,6 +262,7 @@ void main() {
       await const CompanionProfile(memoryMode: SafinaMemoryMode.selectedDiaries)
           .saveToPrefs();
 
+      final staticAssets = StaticDecorativeGifBundle();
       final chatOverrides = [
         ...env.overrides,
         primaryAIProviderProvider.overrideWith((ref) async => MockProvider()),
@@ -273,13 +275,16 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: chatOverrides,
-          child: const MaterialApp(
+          child: MaterialApp(
             home: MediaQuery(
-              data: MediaQueryData(
+              data: const MediaQueryData(
                 size: Size(412, 915),
                 disableAnimations: true,
               ),
-              child: ChatScreen(),
+              child: DefaultAssetBundle(
+                bundle: staticAssets,
+                child: const ChatScreen(),
+              ),
             ),
           ),
         ),
@@ -303,13 +308,16 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: chatOverrides,
-          child: const MaterialApp(
+          child: MaterialApp(
             home: MediaQuery(
-              data: MediaQueryData(
+              data: const MediaQueryData(
                 size: Size(412, 915),
                 disableAnimations: true,
               ),
-              child: ChatScreen(),
+              child: DefaultAssetBundle(
+                bundle: staticAssets,
+                child: const ChatScreen(),
+              ),
             ),
           ),
         ),
