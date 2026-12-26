@@ -27,6 +27,7 @@ import 'ai/chatbot_service_test.dart'
     show FakeChatRepository, FakeEmbeddingService, FakeStatisticsRepository;
 import 'ai/fake_diary_repository.dart';
 import 'helpers/app_overrides.dart';
+import 'helpers/static_decorative_gif_bundle.dart';
 
 class _CountingProvider implements AIProvider {
   int generateTextCalls = 0;
@@ -200,16 +201,20 @@ void main() {
       final env = AppTestOverrides();
       addTearDown(env.dispose);
 
+      final staticAssets = StaticDecorativeGifBundle();
       await tester.pumpWidget(
         ProviderScope(
           overrides: env.overrides,
-          child: const MaterialApp(
+          child: MaterialApp(
             home: MediaQuery(
-              data: MediaQueryData(
+              data: const MediaQueryData(
                 size: Size(800, 600),
                 disableAnimations: true,
               ),
-              child: MoreScreen(),
+              child: DefaultAssetBundle(
+                bundle: staticAssets,
+                child: const MoreScreen(),
+              ),
             ),
           ),
         ),
