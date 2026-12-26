@@ -151,12 +151,18 @@ class _DearDiaryAppState extends ConsumerState<DearDiaryApp>
       Brightness.dark,
     );
 
+    // Theme Mode (Light / Dark / System) applies exclusively to Classic UI.
+    // The 5 illustrated Sanctuary UIs always render in their curated signature
+    // look without dark/light mode switching.
+    final effectiveThemeMode =
+        activeSanctuaryId.usesSanctuaryChrome ? ThemeMode.light : themeMode;
+
     return MaterialApp.router(
       title: custom.effectiveAppName,
       debugShowCheckedModeBanner: false,
       theme: lightTheme,
       darkTheme: darkTheme,
-      themeMode: themeMode,
+      themeMode: effectiveThemeMode,
       routerConfig: router,
       scrollBehavior: const MaterialScrollBehavior().copyWith(
         scrollbars: true,

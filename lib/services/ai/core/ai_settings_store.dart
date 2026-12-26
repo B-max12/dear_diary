@@ -15,6 +15,37 @@ class AISettingsStore {
   final SecureStorageService _secureStorage;
   final Map<String, dynamic> _memoryPrefs = {};
   bool _useMemoryPrefs = false;
+  SharedPreferences? _cachedPrefs;
+
+  static bool _dotEnvChecked = false;
+  static final Map<String, String> _dotEnvCache = {};
+
+  Future<SharedPreferences> _getPrefs() async {
+    return _cachedPrefs ??= await SharedPreferences.getInstance();
+  }
+
+  static Map<String, String> _loadDotEnvOnce() {
+    if (_dotEnvChecked) return _dotEnvCache;
+    _dotEnvChecked = true;
+    try {
+      // Never do synchronous disk I/O on mobile UI threads.
+      if (Platform.isAndroid || Platform.isIOS) return _dotEnvCache;
+      final envFile = File('.env');
+      if (envFile.existsSync()) {
+        for (final line in envFile.readAsLinesSync()) {
+          final trimmed = line.trim();
+          if (trimmed.isEmpty || trimmed.startsWith('#')) continue;
+          final split = trimmed.split('=');
+          if (split.length >= 2) {
+            final key = split[0].trim().toLowerCase();
+            final val = split.sublist(1).join('=').trim();
+            if (val.isNotEmpty) _dotEnvCache[key] = val;
+          }
+        }
+      }
+    } catch (_) {}
+    return _dotEnvCache;
+  }
 
   /// Visible for tests/CLI: force in-memory preference storage.
   void setMemoryOnly(bool enable) {
@@ -64,26 +95,12 @@ class AISettingsStore {
       }
     }
 
-    // Direct .env file inspection fallback (for tests & CLI)
-    try {
-      final envFile = File('.env');
-      if (envFile.existsSync()) {
-        final lines = envFile.readAsLinesSync();
-        final pTarget = provider.toLowerCase();
-        for (final line in lines) {
-          final trimmed = line.trim();
-          if (trimmed.isEmpty || trimmed.startsWith('#')) continue;
-          final split = trimmed.split('=');
-          if (split.length >= 2) {
-            final key = split[0].trim().toLowerCase();
-            if (key == pTarget || key == '${pTarget}_api_key') {
-              final val = split.sublist(1).join('=').trim();
-              if (val.isNotEmpty) return val;
-            }
-          }
-        }
-      }
-    } catch (_) {}
+    // Direct .env file inspection fallback (cached once; skipped on mobile)
+    final envMap = _loadDotEnvOnce();
+    final cachedEnv = envMap[pLower] ?? envMap['${pLower}_api_key'];
+    if (cachedEnv != null && cachedEnv.isNotEmpty) {
+      return cachedEnv;
+    }
 
     return null;
   }
@@ -117,7 +134,7 @@ class AISettingsStore {
       return _memoryPrefs[_activeProviderKey] as String? ?? 'mock';
     }
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _getPrefs();
       return prefs.getString(_activeProviderKey) ?? 'mock';
     } catch (_) {
       _useMemoryPrefs = true;
@@ -130,7 +147,7 @@ class AISettingsStore {
     _memoryPrefs[_activeProviderKey] = provider;
     if (_useMemoryPrefs) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _getPrefs();
       await prefs.setString(_activeProviderKey, provider);
     } catch (_) {
       _useMemoryPrefs = true;
@@ -143,7 +160,7 @@ class AISettingsStore {
       return _memoryPrefs[_aiEnabledKey] as bool? ?? true;
     }
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _getPrefs();
       return prefs.getBool(_aiEnabledKey) ?? true;
     } catch (_) {
       _useMemoryPrefs = true;
@@ -156,7 +173,7 @@ class AISettingsStore {
     _memoryPrefs[_aiEnabledKey] = enabled;
     if (_useMemoryPrefs) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _getPrefs();
       await prefs.setBool(_aiEnabledKey, enabled);
     } catch (_) {
       _useMemoryPrefs = true;
@@ -169,7 +186,7 @@ class AISettingsStore {
       return _memoryPrefs['$_baseUrlPrefix$provider'] as String?;
     }
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _getPrefs();
       return prefs.getString('$_baseUrlPrefix$provider');
     } catch (_) {
       _useMemoryPrefs = true;
@@ -187,7 +204,7 @@ class AISettingsStore {
     }
     if (_useMemoryPrefs) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _getPrefs();
       if (url == null || url.trim().isEmpty) {
         await prefs.remove(key);
       } else {
@@ -204,7 +221,7 @@ class AISettingsStore {
       return _memoryPrefs['$_modelPrefix$provider'] as String?;
     }
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _getPrefs();
       return prefs.getString('$_modelPrefix$provider');
     } catch (_) {
       _useMemoryPrefs = true;
@@ -222,7 +239,7 @@ class AISettingsStore {
     }
     if (_useMemoryPrefs) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _getPrefs();
       if (model == null || model.trim().isEmpty) {
         await prefs.remove(key);
       } else {

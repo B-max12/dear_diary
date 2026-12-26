@@ -145,25 +145,29 @@ void main() {
       addTearDown(container.dispose);
 
       final notifier = container.read(appCustomizationsProvider.notifier);
+      expect(
+        container.read(appCustomizationsProvider).homeShortcuts,
+        contains(HomeQuickShortcut.studyBuddy.id),
+      );
       // Toggling a 5th item while 4 are active replaces the last slot and stays capped at 4
-      await notifier.toggleHomeShortcut(HomeQuickShortcut.studyBuddy.id);
+      await notifier.toggleHomeShortcut(HomeQuickShortcut.waxSeal.id);
       final afterAdd = container.read(appCustomizationsProvider).homeShortcuts;
       expect(afterAdd.length, 4);
-      expect(afterAdd.contains(HomeQuickShortcut.studyBuddy.id), isTrue);
+      expect(afterAdd.contains(HomeQuickShortcut.waxSeal.id), isTrue);
 
-      // Reorder studyBuddy to index 0
-      final idx = afterAdd.indexOf(HomeQuickShortcut.studyBuddy.id);
+      // Reorder waxSeal to index 0
+      final idx = afterAdd.indexOf(HomeQuickShortcut.waxSeal.id);
       await notifier.reorderHomeShortcuts(idx, 0);
       expect(
         container.read(appCustomizationsProvider).homeShortcuts.first,
-        HomeQuickShortcut.studyBuddy.id,
+        HomeQuickShortcut.waxSeal.id,
       );
 
       // Move down by +1 -> moves to index 1
-      await notifier.moveHomeShortcut(HomeQuickShortcut.studyBuddy.id, 1);
+      await notifier.moveHomeShortcut(HomeQuickShortcut.waxSeal.id, 1);
       expect(
         container.read(appCustomizationsProvider).homeShortcuts[1],
-        HomeQuickShortcut.studyBuddy.id,
+        HomeQuickShortcut.waxSeal.id,
       );
     });
 

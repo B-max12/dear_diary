@@ -39,6 +39,7 @@ abstract final class RouteNames {
   static const String featuresGuide = '/guide';
   static const String bankVault = '/vault';
   static const String reminders = '/reminders';
+  static const String studyBuddy = '/study-buddy';
   static const String moodIntelligence = '/analysis/mood-intelligence';
   static const String gratitude = '/gratitude';
   static const String dreams = '/dreams';

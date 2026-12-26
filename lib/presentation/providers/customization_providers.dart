@@ -7,6 +7,8 @@ import '../../domain/entities/app_customizations.dart';
 import '../../services/platform/app_logo_service.dart';
 
 const String _kCustomizationsPrefsKey = 'dear_diary.customizations.v1';
+const String _kV7BunBunShortcutMigratedKey =
+    'dear_diary.v7_bunbun_shortcut_migrated';
 
 final appCustomizationsProvider =
     NotifierProvider<AppCustomizationsNotifier, AppCustomizations>(
@@ -23,6 +25,14 @@ class AppCustomizationsNotifier extends Notifier<AppCustomizations> {
     return const AppCustomizations();
   }
 
+  bool _listEquals(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
   Future<void> _loadFromPrefs() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -30,8 +40,26 @@ class AppCustomizationsNotifier extends Notifier<AppCustomizations> {
       final raw = prefs.getString(_kCustomizationsPrefsKey);
       if (raw == null || raw.trim().isEmpty || _hasExplicitUpdate) return;
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      var loaded = AppCustomizations.fromJson(decoded);
+
+      // One-time v7.0.0 migration: if the user had the untouched legacy v6
+      // shortcut defaults, upgrade cleanly so BunBun Study Buddy appears on the
+      // Home shortcut rail by default without overwriting custom choices.
+      final alreadyMigrated =
+          prefs.getBool(_kV7BunBunShortcutMigratedKey) ?? false;
+      if (!alreadyMigrated) {
+        await prefs.setBool(_kV7BunBunShortcutMigratedKey, true);
+        if (_listEquals(loaded.homeShortcuts, HomeQuickShortcut.legacyV6DefaultIds)) {
+          loaded = loaded.copyWith(homeShortcuts: HomeQuickShortcut.defaultIds);
+          await prefs.setString(
+            _kCustomizationsPrefsKey,
+            jsonEncode(loaded.toJson()),
+          );
+        }
+      }
+
       if (!_hasExplicitUpdate) {
-        state = AppCustomizations.fromJson(decoded);
+        state = loaded;
       }
     } catch (_) {}
   }

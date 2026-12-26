@@ -505,6 +505,7 @@ Widget _screenFor(String route, String fallbackLabel, {GoRouterState? state}) {
     RouteNames.reminders => RemindersScreen(
         initialShowStudyBuddy: state?.uri.queryParameters['tab'] == 'study',
       ),
+    RouteNames.studyBuddy => const RemindersScreen(initialShowStudyBuddy: true),
     RouteNames.bankVault => const BankVaultScreen(),
     RouteNames.featuresGuide => const FeaturesGuideScreen(),
     RouteNames.settings => const SettingsScreen(),

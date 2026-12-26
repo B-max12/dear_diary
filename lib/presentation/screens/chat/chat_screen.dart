@@ -37,6 +37,7 @@ class ChatScreen extends ConsumerStatefulWidget {
 
 class _ChatScreenState extends ConsumerState<ChatScreen> {
   final TextEditingController _textController = TextEditingController();
+  final FocusNode _composerFocusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   ChatMode _currentMode = ChatMode.chat;
@@ -55,6 +56,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   void dispose() {
     _textController.removeListener(_onComposerChanged);
     _textController.dispose();
+    _composerFocusNode.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -110,8 +112,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _startNewChat() async {
-    final chatbot = await ref.read(chatbotServiceProvider.future);
-    final newId = await chatbot.createConversation();
+    final repo = ref.read(chatRepositoryProvider);
+    final newId = await repo.createConversation();
+    if (!mounted) return;
     ref.read(activeConversationIdProvider.notifier).state = newId;
     await _restoreDraftFor(newId);
   }
@@ -127,8 +130,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
     var conversationId = ref.read(activeConversationIdProvider);
     if (conversationId == null) {
-      final chatbot = await ref.read(chatbotServiceProvider.future);
-      conversationId = await chatbot.createConversation();
+      final repo = ref.read(chatRepositoryProvider);
+      conversationId = await repo.createConversation();
       await SafinaDraftStore.instance.migrateNewDraft(conversationId);
       _loadedDraftConvId = conversationId;
       ref.read(activeConversationIdProvider.notifier).state = conversationId;
@@ -563,190 +566,179 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final useSanctuary = sanctuaryDef.id.usesSanctuaryChrome;
     final sanctuaryTokens = sanctuaryDef.tokensFor(isNight);
 
-    return aiServiceAsync.when(
-      loading: () => Scaffold(
-        backgroundColor: useSanctuary ? sanctuaryTokens.background : null,
-        appBar: AppBar(title: Text(companionName)),
-        body: const Center(child: CircularProgressIndicator()),
-      ),
-      error: (_, __) => Scaffold(
-        backgroundColor: useSanctuary ? sanctuaryTokens.background : null,
-        appBar: AppBar(title: Text(companionName)),
-        body: Center(
-          child: Text('Could not initialize $companionName. Please check settings.'),
-        ),
-      ),
-      data: (aiService) {
-        final isConfigured = aiService.isConfigured;
+    // Never block Safina's UI behind a full-screen spinner while AI credentials
+    // or Keystore warm up — render the full screen immediately on frame 1 and
+    // show the setup banner only after initialization confirms no key is set.
+    final resolvedAiService = aiServiceAsync.value;
+    final showUnconfiguredBanner =
+        resolvedAiService != null && !resolvedAiService.isConfigured;
 
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final isWide = constraints.maxWidth >= 720;
-            final showInlineSidebar = isWide && isSidebarOpen;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 720;
+        final showInlineSidebar = isWide && isSidebarOpen;
 
-            return Scaffold(
-              key: _scaffoldKey,
-              backgroundColor: useSanctuary ? sanctuaryTokens.background : null,
-              drawer: isWide
-                  ? null
-                  : Drawer(
-                      child: SafeArea(
-                        child: ChatHistorySidebar(
-                          onClose: () => Navigator.of(context).pop(),
-                          onNewChat: () {
-                            Navigator.of(context).pop();
-                            _startNewChat();
-                          },
-                        ),
-                      ),
-                    ),
-              appBar: AppBar(
-                backgroundColor: useSanctuary ? sanctuaryTokens.surface : null,
-                foregroundColor: useSanctuary ? sanctuaryTokens.textPrimary : null,
-                title: Text(
-                  companionName,
-                  style: useSanctuary
-                      ? TextStyle(
-                          fontFamily: sanctuaryDef.headingFontFamily ?? 'serif',
-                          fontWeight: FontWeight.w700,
-                        )
-                      : null,
-                ),
-                leading: IconButton(
-                  tooltip: isWide
-                      ? (isSidebarOpen ? 'Hide History' : 'Show History')
-                      : 'Chat History',
-                  icon: Icon(
-                    isWide
-                        ? (isSidebarOpen
-                            ? Icons.view_sidebar_rounded
-                            : Icons.view_sidebar_outlined)
-                        : Icons.history_rounded,
-                  ),
-                  onPressed: () {
-                    if (isWide) {
-                      ref
-                          .read(chatHistorySidebarOpenProvider.notifier)
-                          .toggle();
-                    } else {
-                      _scaffoldKey.currentState?.openDrawer();
-                    }
-                  },
-                ),
-                actions: [
-                  IconButton(
-                    key: const Key('safina_memory_mode_button'),
-                    tooltip: 'Memory Mode: ${companionProfile.memoryMode.label}',
-                    icon: Icon(
-                      switch (companionProfile.memoryMode) {
-                        SafinaMemoryMode.off => Icons.memory_outlined,
-                        SafinaMemoryMode.thisChatOnly => Icons.chat_bubble_outline_rounded,
-                        SafinaMemoryMode.selectedDiaries => Icons.auto_stories_outlined,
+        return Scaffold(
+          key: _scaffoldKey,
+          backgroundColor: useSanctuary ? sanctuaryTokens.background : null,
+          drawer: isWide
+              ? null
+              : Drawer(
+                  child: SafeArea(
+                    child: ChatHistorySidebar(
+                      onClose: () => Navigator.of(context).pop(),
+                      onNewChat: () {
+                        Navigator.of(context).pop();
+                        _startNewChat();
                       },
                     ),
-                    onPressed: () => _openMemoryModeSheet(companionProfile),
                   ),
-                  IconButton(
-                    tooltip: 'View Full Analysis',
-                    icon: const Icon(Icons.insights_outlined),
-                    onPressed: () => context.push(RouteNames.analysis),
-                  ),
-                  IconButton(
-                    tooltip: 'New Conversation',
-                    icon: const Icon(Icons.add_comment_outlined),
-                    onPressed: _startNewChat,
-                  ),
-                ],
+                ),
+          appBar: AppBar(
+            backgroundColor: useSanctuary ? sanctuaryTokens.surface : null,
+            foregroundColor: useSanctuary ? sanctuaryTokens.textPrimary : null,
+            title: Text(
+              companionName,
+              style: useSanctuary
+                  ? TextStyle(
+                      fontFamily: sanctuaryDef.headingFontFamily ?? 'serif',
+                      fontWeight: FontWeight.w700,
+                    )
+                  : null,
+            ),
+            leading: IconButton(
+              tooltip: isWide
+                  ? (isSidebarOpen ? 'Hide History' : 'Show History')
+                  : 'Chat History',
+              icon: Icon(
+                isWide
+                    ? (isSidebarOpen
+                        ? Icons.view_sidebar_rounded
+                        : Icons.view_sidebar_outlined)
+                    : Icons.history_rounded,
               ),
-              body: Row(
-                children: [
-                  if (showInlineSidebar)
-                    ChatHistorySidebar(
-                      onClose: () => ref
-                          .read(chatHistorySidebarOpenProvider.notifier)
-                          .setOpen(false),
-                      onNewChat: _startNewChat,
-                    ),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        if (!isConfigured) _buildUnconfiguredBanner(theme),
-                        if (_lastFailedMessage != null)
-                          Container(
-                            key: const Key('safina_retry_banner'),
-                            color: theme.colorScheme.errorContainer
-                                .withValues(alpha: 0.45),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 6,
+              onPressed: () {
+                if (isWide) {
+                  ref
+                      .read(chatHistorySidebarOpenProvider.notifier)
+                      .toggle();
+                } else {
+                  _scaffoldKey.currentState?.openDrawer();
+                }
+              },
+            ),
+            actions: [
+              IconButton(
+                key: const Key('safina_memory_mode_button'),
+                tooltip: 'Memory Mode: ${companionProfile.memoryMode.label}',
+                icon: Icon(
+                  switch (companionProfile.memoryMode) {
+                    SafinaMemoryMode.off => Icons.memory_outlined,
+                    SafinaMemoryMode.thisChatOnly => Icons.chat_bubble_outline_rounded,
+                    SafinaMemoryMode.selectedDiaries => Icons.auto_stories_outlined,
+                  },
+                ),
+                onPressed: () => _openMemoryModeSheet(companionProfile),
+              ),
+              IconButton(
+                tooltip: 'View Full Analysis',
+                icon: const Icon(Icons.insights_outlined),
+                onPressed: () => context.push(RouteNames.analysis),
+              ),
+              IconButton(
+                tooltip: 'New Conversation',
+                icon: const Icon(Icons.add_comment_outlined),
+                onPressed: _startNewChat,
+              ),
+            ],
+          ),
+          body: Row(
+            children: [
+              if (showInlineSidebar)
+                ChatHistorySidebar(
+                  onClose: () => ref
+                      .read(chatHistorySidebarOpenProvider.notifier)
+                      .setOpen(false),
+                  onNewChat: _startNewChat,
+                ),
+              Expanded(
+                child: Column(
+                  children: [
+                    if (showUnconfiguredBanner) _buildUnconfiguredBanner(theme),
+                    if (_lastFailedMessage != null)
+                      Container(
+                        key: const Key('safina_retry_banner'),
+                        color: theme.colorScheme.errorContainer
+                            .withValues(alpha: 0.45),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.sync_problem_rounded,
+                              size: 16,
+                              color: theme.colorScheme.error,
                             ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.sync_problem_rounded,
-                                  size: 16,
-                                  color: theme.colorScheme.error,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'Message not sent. Draft saved safely.',
-                                    style: theme.textTheme.bodySmall,
-                                  ),
-                                ),
-                                TextButton(
-                                  key: const Key('safina_retry_send_button'),
-                                  onPressed: () => _sendMessage(_lastFailedMessage),
-                                  child: const Text('Retry'),
-                                ),
-                              ],
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Message not sent. Draft saved safely.',
+                                style: theme.textTheme.bodySmall,
+                              ),
                             ),
-                          ),
-                        if (!isLocked) _buildModeSelector(theme),
-                        if (isLocked)
-                          Expanded(
-                            child: _buildLockedPlaceholder(theme, activeId),
-                          )
-                        else ...[
-                          Expanded(
-                            child: messagesAsync.when(
-                              data: (messages) {
-                                if (messages.isEmpty && !isGenerating) {
-                                  return _buildEmptyState(theme);
+                            TextButton(
+                              key: const Key('safina_retry_send_button'),
+                              onPressed: () => _sendMessage(_lastFailedMessage),
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (!isLocked) _buildModeSelector(theme),
+                    if (isLocked)
+                      Expanded(
+                        child: _buildLockedPlaceholder(theme, activeId),
+                      )
+                    else ...[
+                      Expanded(
+                        child: messagesAsync.when(
+                          skipLoadingOnReload: true,
+                          skipLoadingOnRefresh: true,
+                          data: (messages) {
+                            if (messages.isEmpty && !isGenerating) {
+                              return _buildEmptyState(theme);
+                            }
+                            return ListView.builder(
+                              controller: _scrollController,
+                              padding:
+                                  const EdgeInsets.symmetric(vertical: 12),
+                              itemCount:
+                                  messages.length + (isGenerating ? 1 : 0),
+                              itemBuilder: (context, index) {
+                                if (index == messages.length) {
+                                  return const _TypingIndicatorBubble();
                                 }
-                                return ListView.builder(
-                                  controller: _scrollController,
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 12),
-                                  itemCount:
-                                      messages.length + (isGenerating ? 1 : 0),
-                                  itemBuilder: (context, index) {
-                                    if (index == messages.length) {
-                                      return const _TypingIndicatorBubble();
-                                    }
-                                    return _ChatBubble(
-                                      message: messages[index],
-                                    );
-                                  },
+                                return _ChatBubble(
+                                  message: messages[index],
                                 );
                               },
-                              loading: () => const Center(
-                                child: CircularProgressIndicator(),
-                              ),
-                              error: (_, __) => const Center(
-                                child: Text('Could not load chat messages.'),
-                              ),
-                            ),
+                            );
+                          },
+                          loading: () => _buildEmptyState(theme),
+                          error: (_, __) => const Center(
+                            child: Text('Could not load chat messages.'),
                           ),
-                          _buildInputBar(theme, isGenerating),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
+                        ),
+                      ),
+                      _buildInputBar(theme, isGenerating),
+                    ],
+                  ],
+                ),
               ),
-            );
-          },
+            ],
+          ),
         );
       },
     );
@@ -1066,29 +1058,36 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
           const SizedBox(height: 14),
 
-          // Support prompt pill matching boards
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: cardSurface,
+          // Support prompt pill matching boards — tapping focuses composer immediately
+          Material(
+            color: cardSurface,
+            borderRadius: BorderRadius.circular(18),
+            child: InkWell(
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: borderCol),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'How can I support you today?',
-                    style: TextStyle(
-                      fontFamily: headingFamily,
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                      color: primaryText,
-                    ),
-                  ),
+              onTap: () => _composerFocusNode.requestFocus(),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: borderCol),
                 ),
-                Icon(Icons.chevron_right_rounded, size: 18, color: secondaryText),
-              ],
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'How can I support you today?',
+                        style: TextStyle(
+                          fontFamily: headingFamily,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                          color: primaryText,
+                        ),
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded, size: 18, color: secondaryText),
+                  ],
+                ),
+              ),
             ),
           ),
 
@@ -1220,6 +1219,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               child: TextField(
                 key: const Key('safina_composer_field'),
                 controller: _textController,
+                focusNode: _composerFocusNode,
                 minLines: 1,
                 maxLines: 4,
                 textInputAction: TextInputAction.send,

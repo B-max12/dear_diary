@@ -223,9 +223,18 @@ class ChatbotService {
       return ChatbotResponse(text: unconfiguredText);
     }
 
-    // 2. Classify intent (skip diary-edit/delete classification for companion meta-requests)
+    // 2. Fast local intent classification first (<0.1ms) to avoid doubling
+    // latency with an extra LLM round-trip on normal conversations.
+    // Only escalate to AI classification when an explicit edit/delete/stats
+    // keyword hint is present and heuristics were inconclusive.
     if (!_isCompanionMetaRequest(userMessage)) {
-      final classification = await _classifier.classify(userMessage);
+      var classification = IntentClassifier.classifyWithHeuristics(userMessage);
+      if (classification.intent != ChatIntent.update &&
+          classification.intent != ChatIntent.delete &&
+          classification.intent != ChatIntent.statistics &&
+          _mightBeToolAction(userMessage)) {
+        classification = await _classifier.classify(userMessage);
+      }
 
       // 3. Handle update / edit intent
       if (classification.intent == ChatIntent.update && _editTools != null) {
@@ -350,9 +359,9 @@ USER QUESTION:
             final allEntries = await _diaryRepo.getAll();
             final permitted = allEntries
                 .where((e) => profile.isEntryPermitted(e.categoryId))
-                .take(6)
-                .toList();
-            recentContext = _buildRagContext(permitted);
+                .toList()
+              ..sort((a, b) => b.entryDate.compareTo(a.entryDate));
+            recentContext = _buildRagContext(permitted.take(6).toList());
           }
         } catch (_) {}
       }
@@ -784,6 +793,15 @@ $webContext''';
     }
     return RegExp(
       r'\b(write|generate|create|fix|debug)\b.{0,25}\b(code|script|function|class|regex|sql|html|css|python|javascript|typescript|flutter|dart|java|c\+\+)\b',
+    ).hasMatch(lower);
+  }
+
+  /// Lightweight local filter so normal conversations never pay for an extra
+  /// LLM intent-classification round-trip before Safina starts answering.
+  bool _mightBeToolAction(String message) {
+    final lower = message.toLowerCase();
+    return RegExp(
+      r'\b(delete|trash|remove|discard|edit|change|update|rename|append|rewrite|fix|stats|statistics|streak|how many|word count|total entries)\b',
     ).hasMatch(lower);
   }
 

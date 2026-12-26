@@ -34,7 +34,7 @@ final FutureProvider<AIProvider> primaryAIProviderProvider =
 
 /// Dedicated provider used for vector embeddings.
 /// If primary provider supports embeddings, it will be used;
-/// otherwise searches for a configured embedding provider (NVIDIA, OpenAI, Gemini, or Mock).
+/// otherwise searches in parallel for a configured embedding provider.
 final FutureProvider<AIProvider> embeddingAIProviderProvider =
     FutureProvider<AIProvider>((ref) async {
   final store = ref.watch(aiSettingsStoreProvider);
@@ -44,19 +44,26 @@ final FutureProvider<AIProvider> embeddingAIProviderProvider =
     return primary;
   }
 
-  // Look for any configured embedding provider
-  for (final candidate in AIProviderFactory.embeddingProviders) {
-    if (candidate == 'mock') continue;
-    if (await store.hasApiKey(candidate)) {
-      final p = await AIProviderFactory.create(candidate, store);
-      if (p.isConfigured) return p;
-    }
+  if (primary.name == 'none') {
+    return const _UnconfiguredProvider();
   }
 
-  // If mock or fallback is selected
-  final activeName = await store.getActiveProvider();
-  if (activeName == 'mock') {
+  if (primary.name == 'mock') {
     return MockProvider();
+  }
+
+  // Probe candidate embedding providers in parallel (never sequential stalls).
+  final candidates = AIProviderFactory.embeddingProviders
+      .where((c) => c != 'mock' && c != primary.name)
+      .toList();
+  final checks = await Future.wait(
+    candidates.map((c) async => (name: c, hasKey: await store.hasApiKey(c))),
+  );
+  for (final check in checks) {
+    if (check.hasKey) {
+      final p = await AIProviderFactory.create(check.name, store);
+      if (p.isConfigured) return p;
+    }
   }
 
   return const _UnconfiguredProvider();
@@ -66,8 +73,15 @@ final FutureProvider<AIProvider> embeddingAIProviderProvider =
 final FutureProvider<AIService> aiServiceProvider =
     FutureProvider<AIService>((ref) async {
   final primary = await ref.watch(primaryAIProviderProvider.future);
-  final embedding = await ref.watch(embeddingAIProviderProvider.future);
+  // Fast path: when primary already handles embeddings or AI is disabled,
+  // avoid waiting on secondary Keystore probes completely.
+  if (primary.name == 'none' ||
+      (primary.isConfigured &&
+          primary.capabilities.contains(AICapability.embedding))) {
+    return AIService(primary: primary);
+  }
 
+  final embedding = await ref.watch(embeddingAIProviderProvider.future);
   final fallback = (embedding != primary && embedding.isConfigured) ? embedding : null;
 
   return AIService(

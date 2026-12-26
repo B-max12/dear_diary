@@ -9,6 +9,7 @@ import '../../../core/theme/app_gif_icons.dart';
 import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../services/update/website_update_coordinator.dart';
+import '../../providers/ai_providers.dart';
 import '../../providers/companion_providers.dart';
 import '../../providers/customization_providers.dart';
 import 'home_theme_dock.dart';
@@ -29,6 +30,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         ref.read(websiteUpdateProvider.notifier).runAutomaticCheckIfDue();
+        // Quietly warm Safina credentials & profile in the background so
+        // tapping the Safina tab opens instantaneously with zero wait.
+        ref.read(aiServiceProvider);
+        ref.read(companionProfileProvider);
       }
     });
   }

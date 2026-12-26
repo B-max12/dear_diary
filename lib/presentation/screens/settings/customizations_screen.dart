@@ -114,59 +114,60 @@ class CustomizationsScreen extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _pickAtmosphere(context, ref),
           ),
-          ListTile(
-            key: const Key('consolidated_theme_mode_tile'),
-            leading: themeMode == ThemeMode.system
-                ? Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(8),
-                      gradient: const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [Color(0xFFF59E0B), Color(0xFF1E293B)],
+          if (custom.uiStyle == AppUiStyle.classicDearDiary) ...[
+            ListTile(
+              key: const Key('consolidated_theme_mode_tile'),
+              leading: themeMode == ThemeMode.system
+                  ? Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFFF59E0B), Color(0xFF1E293B)],
+                        ),
                       ),
+                      child: const Icon(
+                        Icons.brightness_auto_rounded,
+                        size: 18,
+                        color: Colors.white,
+                      ),
+                    )
+                  : AnimatedGifIcon(
+                      themeMode == ThemeMode.dark
+                          ? AppGifIcons.nightMode
+                          : AppGifIcons.lightMode,
+                      size: 28,
+                      fallbackIcon: Icons.brightness_6_outlined,
                     ),
-                    child: const Icon(
-                      Icons.brightness_auto_rounded,
-                      size: 18,
-                      color: Colors.white,
-                    ),
-                  )
-                : AnimatedGifIcon(
-                    themeMode == ThemeMode.dark
-                        ? AppGifIcons.nightMode
-                        : AppGifIcons.lightMode,
-                    size: 28,
-                    fallbackIcon: Icons.brightness_6_outlined,
-                  ),
-            title: const Text('Theme Mode'),
-            subtitle: Text(
-              switch (themeMode) {
-                ThemeMode.light => 'Light',
-                ThemeMode.dark => 'Dark',
-                ThemeMode.system => 'System Default',
-              },
+              title: const Text('Theme Mode'),
+              subtitle: Text(
+                switch (themeMode) {
+                  ThemeMode.light => 'Light',
+                  ThemeMode.dark => 'Dark',
+                  ThemeMode.system => 'System Default',
+                },
+              ),
+              trailing: SegmentedButton<ThemeMode>(
+                showSelectedIcon: false,
+                style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                segments: const [
+                  ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode_outlined, size: 16)),
+                  ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode_outlined, size: 16)),
+                  ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto_outlined, size: 16)),
+                ],
+                selected: {themeMode},
+                onSelectionChanged: (s) =>
+                    ref.read(themeModeProvider.notifier).setThemeMode(s.first),
+              ),
             ),
-            trailing: SegmentedButton<ThemeMode>(
-              showSelectedIcon: false,
-              style: const ButtonStyle(visualDensity: VisualDensity.compact),
-              segments: const [
-                ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode_outlined, size: 16)),
-                ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode_outlined, size: 16)),
-                ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto_outlined, size: 16)),
-              ],
-              selected: {themeMode},
-              onSelectionChanged: (s) =>
-                  ref.read(themeModeProvider.notifier).setThemeMode(s.first),
-            ),
-          ),
-          if (custom.uiStyle == AppUiStyle.classicDearDiary)
             const Padding(
               padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: VintageThemeSelector(),
             ),
+          ],
           ListTile(
             leading: CircleAvatar(
               radius: 14,

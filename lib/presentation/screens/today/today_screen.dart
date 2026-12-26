@@ -665,7 +665,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       case HomeQuickShortcut.visitedMap:
                         context.push(RouteNames.footsteps);
                       case HomeQuickShortcut.studyBuddy:
-                        context.push('${RouteNames.reminders}?tab=study');
+                        context.push(RouteNames.studyBuddy);
                       case HomeQuickShortcut.templates:
                         context.push(RouteNames.templates);
                       case HomeQuickShortcut.voiceJournal:

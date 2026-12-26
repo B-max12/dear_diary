@@ -84,7 +84,7 @@ class _SanctuaryTimelineViewState extends ConsumerState<SanctuaryTimelineView> {
       case HomeQuickShortcut.visitedMap:
         context.push(RouteNames.worldMap);
       case HomeQuickShortcut.studyBuddy:
-        context.push('${RouteNames.reminders}?tab=study');
+        context.push(RouteNames.studyBuddy);
       case HomeQuickShortcut.templates:
         context.push(RouteNames.templates);
       case HomeQuickShortcut.voiceJournal:

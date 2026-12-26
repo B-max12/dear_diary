@@ -29,11 +29,11 @@ class SecureStorageService {
 
   late final bool _isLinux;
   FlutterSecureStorage? _storage;
-  final Map<String, String> _memoryFallback = {};
+  final Map<String, String?> _memoryFallback = {};
   bool _useMemoryOnly = false;
   bool _initialized = false;
   static const _prefPrefix = 'dear_diary.fallback_secure.';
-  static const _timeout = Duration(milliseconds: 1200);
+  static const _timeout = Duration(milliseconds: 600);
 
   bool _detectLinux() {
     try {
@@ -62,7 +62,7 @@ class SecureStorageService {
     try {
       await _getStorage()
           .read(key: '__probe__')
-          .timeout(const Duration(milliseconds: 800));
+          .timeout(const Duration(milliseconds: 350));
     } catch (_) {
       _useMemoryOnly = true;
     }
@@ -85,20 +85,21 @@ class SecureStorageService {
   }
 
   Future<String?> read(String key) async {
-    // Check memory cache first (instant)
+    // Check memory cache first (instant — caches both hits and null misses so
+    // unconfigured providers never repeatedly block on Android Keystore).
     if (_memoryFallback.containsKey(key)) {
       return _memoryFallback[key];
     }
     // On Linux or fallback mode, go straight to SharedPreferences
     if (_useMemoryOnly) {
       final val = await _readFallback(key);
-      if (val != null) _memoryFallback[key] = val;
+      _memoryFallback[key] = val;
       return val;
     }
     await _ensureInitialized();
     if (_useMemoryOnly) {
       final val = await _readFallback(key);
-      if (val != null) _memoryFallback[key] = val;
+      _memoryFallback[key] = val;
       return val;
     }
     try {
@@ -111,12 +112,12 @@ class SecureStorageService {
       }
       // Try fallback as secondary source
       final fallbackVal = await _readFallback(key);
-      if (fallbackVal != null) _memoryFallback[key] = fallbackVal;
+      _memoryFallback[key] = fallbackVal;
       return fallbackVal;
     } catch (_) {
       _useMemoryOnly = true;
       final val = await _readFallback(key);
-      if (val != null) _memoryFallback[key] = val;
+      _memoryFallback[key] = val;
       return val;
     }
   }

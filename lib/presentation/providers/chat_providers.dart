@@ -81,10 +81,12 @@ class ActiveConversationIdController extends Notifier<String?> {
 }
 
 /// Messages in the active conversation (live stream).
+/// Emits an immediate empty list when no conversation is active so the UI
+/// renders Safina's landing actions on frame 1 instead of hanging on a spinner.
 final chatMessagesProvider =
     StreamProvider.autoDispose<List<ChatMessage>>((ref) {
   final conversationId = ref.watch(activeConversationIdProvider);
-  if (conversationId == null) return const Stream.empty();
+  if (conversationId == null) return Stream.value(const <ChatMessage>[]);
   return ref.watch(chatRepositoryProvider).watchMessages(conversationId);
 });
 

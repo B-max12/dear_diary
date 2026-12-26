@@ -99,6 +99,14 @@ enum HomeQuickShortcut {
 
   static const List<String> defaultIds = [
     'gratitude_jar',
+    'study_buddy',
+    'time_capsules',
+    'ai_insights',
+  ];
+
+  /// Legacy v6 default set used to detect untouched upgrades to v7.0.0.
+  static const List<String> legacyV6DefaultIds = [
+    'gratitude_jar',
     'time_capsules',
     'ai_insights',
     'visited_map',

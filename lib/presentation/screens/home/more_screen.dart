@@ -4,9 +4,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme/app_gif_icons.dart';
+import '../../../core/theme_engine/sanctuary_theme_id.dart';
 import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../core/theme_engine/sanctuary_theme_tokens.dart';
 import '../../../core/utils/haptics.dart';
+import '../../widgets/bunbun_theme_icon.dart';
 import 'nav_items.dart';
 
 /// Dedicated full-screen "More" tab matching the updated wireframe:
@@ -283,7 +285,14 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
               // ── Body: Immediately Below Search (Gap Removed per Section 03) ──
               Expanded(
                 child: trimmed.isNotEmpty
-                    ? _buildItemList(context, searchMatches, theme, isDark, useSanctuary ? tokens : null)
+                    ? _buildItemList(
+                        context,
+                        searchMatches,
+                        theme,
+                        isDark,
+                        useSanctuary ? tokens : null,
+                        sanctuaryDef.id,
+                      )
                     : _selectedSection != null
                         ? _buildItemList(
                             context,
@@ -291,8 +300,15 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                             theme,
                             isDark,
                             useSanctuary ? tokens : null,
+                            sanctuaryDef.id,
                           )
-                        : _buildMainFiveCards(context, theme, isDark, useSanctuary ? tokens : null),
+                        : _buildMainFiveCards(
+                            context,
+                            theme,
+                            isDark,
+                            useSanctuary ? tokens : null,
+                            sanctuaryDef.id,
+                          ),
               ),
             ],
           ),
@@ -308,11 +324,28 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
     ThemeData theme,
     bool isDark,
     SanctuaryColorTokens? tokens,
+    SanctuaryThemeId themeId,
   ) {
     return ListView(
       key: const PageStorageKey<String>('more_categories_scroll'),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
       children: [
+        // Direct 1-tap BunBun Study Buddy card (no longer buried behind Rituals/Alarm)
+        _MoreCategoryCard(
+          key: const Key('more_bunbun_card'),
+          title: 'BunBun Study Buddy',
+          subtitle: 'Cozy focus timer, study companion & break room',
+          gifAsset: AppGifIcons.reminder,
+          customIcon: BunBunThemeIcon(themeId: themeId, size: 34),
+          fallbackIcon: Icons.cruelty_free_rounded,
+          accentColor: tokens?.primaryAccent ?? const Color(0xFF6B8E55),
+          isDark: isDark,
+          onTap: () {
+            AppHaptics.selection();
+            context.push(RouteNames.studyBuddy);
+          },
+        ),
+        const SizedBox(height: 10),
         for (final section in navSections) ...[
           _MoreCategoryCard(
             title: section.title,
@@ -366,6 +399,7 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
     ThemeData theme,
     bool isDark,
     SanctuaryColorTokens? tokens,
+    SanctuaryThemeId themeId,
   ) {
     if (items.isEmpty) {
       return Center(
@@ -422,14 +456,16 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                       ),
                     ),
                     child: Center(
-                      child: AnimatedGifIcon(
-                        AppGifIcons.forRoute(item.route),
-                        size: 32,
-                        circular: true,
-                        padding: 3,
-                        fallbackIcon: item.icon,
-                        fallbackColor: theme.colorScheme.primary,
-                      ),
+                      child: item.route == RouteNames.studyBuddy
+                          ? BunBunThemeIcon(themeId: themeId, size: 30)
+                          : AnimatedGifIcon(
+                              AppGifIcons.forRoute(item.route),
+                              size: 32,
+                              circular: true,
+                              padding: 3,
+                              fallbackIcon: item.icon,
+                              fallbackColor: theme.colorScheme.primary,
+                            ),
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -465,6 +501,7 @@ class _MoreCategoryCard extends StatelessWidget {
     required this.accentColor,
     required this.isDark,
     required this.onTap,
+    this.customIcon,
   });
 
   final String title;
@@ -474,6 +511,7 @@ class _MoreCategoryCard extends StatelessWidget {
   final Color accentColor;
   final bool isDark;
   final VoidCallback onTap;
+  final Widget? customIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -516,14 +554,15 @@ class _MoreCategoryCard extends StatelessWidget {
                   ),
                 ),
                 child: Center(
-                  child: AnimatedGifIcon(
-                    gifAsset,
-                    size: 34,
-                    circular: true,
-                    padding: 3,
-                    fallbackIcon: fallbackIcon,
-                    fallbackColor: accentColor,
-                  ),
+                  child: customIcon ??
+                      AnimatedGifIcon(
+                        gifAsset,
+                        size: 34,
+                        circular: true,
+                        padding: 3,
+                        fallbackIcon: fallbackIcon,
+                        fallbackColor: accentColor,
+                      ),
                 ),
               ),
               const SizedBox(width: 16),

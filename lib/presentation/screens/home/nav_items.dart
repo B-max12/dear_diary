@@ -101,6 +101,12 @@ const NavItem navReminders = NavItem(
   icon: Icons.alarm_outlined,
   selectedIcon: Icons.alarm,
 );
+const NavItem navStudyBuddy = NavItem(
+  route: RouteNames.studyBuddy,
+  label: 'BunBun Study Buddy',
+  icon: Icons.cruelty_free_outlined,
+  selectedIcon: Icons.cruelty_free_rounded,
+);
 const NavItem navBankVault = NavItem(
   route: RouteNames.bankVault,
   label: 'Bank Vault',
@@ -320,6 +326,7 @@ const List<NavItem> allNavItems = [
   navLetters,
   navContacts,
   navReminders,
+  navStudyBuddy,
   navBankVault,
   navCategories,
   navFeaturesGuide,
