@@ -189,6 +189,13 @@ void main() {
     });
 
     testWidgets('MoreScreen exposes a top-level 1-tap BunBun Study Buddy card', (tester) async {
+      // This fixture checks access, not GIF playback. Request system reduced
+      // motion before mounting so framework and app animations agree.
+      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
       SharedPreferences.setMockInitialValues({});
       final env = AppTestOverrides();
       addTearDown(env.dispose);
