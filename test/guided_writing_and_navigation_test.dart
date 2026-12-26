@@ -222,24 +222,31 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('More search has no empty gap before the first card', (tester) async {
+    testWidgets('More search has no empty gap before the first card', (
+      tester,
+    ) async {
       await pumpMoreScreen(tester);
 
-      // In v7 the first card is BunBun, not Journal & Memories. Measure the
-      // card itself by its stable key, not the text baseline of a later card.
+      // In v7+ the first top-level card is BunBun Study Buddy. Measure the card
+      // directly via its stable key to preserve the exact tight-gap assertion.
       final firstCard = find.byKey(const Key('more_bunbun_card'));
       expect(firstCard, findsOneWidget);
       final searchBottom = tester.getRect(find.byType(TextField)).bottom;
       final firstCardTop = tester.getRect(firstCard).top;
       expect(firstCardTop - searchBottom, greaterThanOrEqualTo(0.0));
-      expect(firstCardTop - searchBottom, lessThan(60.0),
-          reason: 'Empty gap below More search must be removed');
+      expect(
+        firstCardTop - searchBottom,
+        lessThan(60.0),
+        reason: 'Empty gap below More search must be removed',
+      );
     });
 
-    testWidgets('Statistics -> Back returns to More (actual origin)', (tester) async {
+    testWidgets('Statistics -> Back returns to More (actual origin)', (
+      tester,
+    ) async {
       await pumpMoreScreen(tester);
 
-      // Test navigation independently of the layout assertion.
+      // Drill into Insights & Rituals -> open Statistics -> press Back -> back on More!
       await tester.ensureVisible(find.text('Insights & Rituals'));
       await tester.tap(find.text('Insights & Rituals'));
       await tester.pumpAndSettle();

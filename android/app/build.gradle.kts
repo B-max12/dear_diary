@@ -1,7 +1,32 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val keyPropertiesFile = rootProject.file("key.properties")
+val keyProperties = Properties().apply {
+    if (keyPropertiesFile.exists()) {
+        keyPropertiesFile.inputStream().use { load(it) }
+    }
+}
+val rawKeyPropsStoreFile = keyProperties.getProperty("storeFile")?.trim().orEmpty()
+val resolvedKeyPropsStoreFile = when {
+    rawKeyPropsStoreFile.isEmpty() -> null
+    file(rawKeyPropsStoreFile).exists() -> file(rawKeyPropsStoreFile)
+    rootProject.file(rawKeyPropsStoreFile).exists() -> rootProject.file(rawKeyPropsStoreFile)
+    else -> null
+}
+val ciReleaseKeystore = file("../release-keystore.jks")
+val hasKeyPropertiesSigning = keyPropertiesFile.exists() && resolvedKeyPropsStoreFile != null
+val hasCiReleaseKeystore = ciReleaseKeystore.exists()
+val hasProductionReleaseSigning = hasKeyPropertiesSigning || hasCiReleaseKeystore
+
+fun envOrDefault(name: String, fallback: String): String {
+    val value = providers.environmentVariable(name).orNull?.trim()
+    return if (value.isNullOrEmpty()) fallback else value
 }
 
 android {
@@ -33,16 +58,19 @@ android {
 
     signingConfigs {
         create("release") {
-            val ciKeystore = file("../release-keystore.jks")
-            if (ciKeystore.exists()) {
-                storeFile = ciKeystore
-                storePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orElse("android").get()
-                keyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orElse("androiddebugkey").get()
-                keyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orElse("android").get()
-            } else {
-                // Local dev fallback: reuse standard debug keystore (same SHA-1)
-                initWith(signingConfigs.getByName("debug"))
+            if (hasKeyPropertiesSigning) {
+                storeFile = resolvedKeyPropsStoreFile
+                storePassword = keyProperties.getProperty("storePassword")
+                keyAlias = keyProperties.getProperty("keyAlias")
+                keyPassword = keyProperties.getProperty("keyPassword")
+            } else if (hasCiReleaseKeystore) {
+                storeFile = ciReleaseKeystore
+                storePassword = envOrDefault("ANDROID_KEYSTORE_PASSWORD", "android")
+                keyAlias = envOrDefault("ANDROID_KEY_ALIAS", "androiddebugkey")
+                keyPassword = envOrDefault("ANDROID_KEY_PASSWORD", "android")
             }
+            // NEVER fall back to debug signing for production release builds.
+            // Missing release signing is enforced fail-closed below whenever a Release task executes.
         }
     }
 
@@ -55,6 +83,23 @@ android {
     lint {
         checkReleaseBuilds = false
         abortOnError = false
+    }
+}
+
+gradle.taskGraph.whenReady {
+    val runningReleaseTask = allTasks.any { task ->
+        task.project == project &&
+            (task.name.contains("Release", ignoreCase = false) &&
+                (task.name.startsWith("assemble") ||
+                    task.name.startsWith("bundle") ||
+                    task.name.startsWith("package") ||
+                    task.name.startsWith("sign")))
+    }
+    if (runningReleaseTask && !hasProductionReleaseSigning) {
+        throw GradleException(
+            "Production release signing keystore is missing. Provide android/key.properties or android/release-keystore.jks. " +
+                "Dear Diary refuses to fall back to debug signing for release builds."
+        )
     }
 }
 

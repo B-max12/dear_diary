@@ -1,8 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -11,6 +12,7 @@ import '../../../core/routing/navigation_extensions.dart';
 import '../../../core/routing/route_names.dart';
 import '../../../core/theme_engine/sanctuary_theme_provider.dart';
 import '../../../services/update/app_update_service.dart';
+import '../../../services/update/website_update_coordinator.dart';
 import '../../providers/customization_providers.dart';
 
 /// Official verified external destinations ONLY (no unverified/placeholder links).
@@ -37,9 +39,14 @@ abstract final class CommunityDestinations {
 
 /// `More → Community` screen (Section 09) + Website Channel Update Checker (Section 10).
 class CommunityScreen extends ConsumerStatefulWidget {
-  const CommunityScreen({super.key, this.updateService});
+  const CommunityScreen({
+    super.key,
+    this.updateService,
+    this.apkInstaller,
+  });
 
   final AppUpdateService? updateService;
+  final WebsiteApkInstaller? apkInstaller;
 
   @override
   ConsumerState<CommunityScreen> createState() => _CommunityScreenState();
@@ -51,6 +58,8 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
 
   late final AppUpdateService _updater =
       widget.updateService ?? AppUpdateService();
+  late final WebsiteApkInstaller _installer =
+      widget.apkInstaller ?? const PlatformWebsiteApkInstaller();
   bool _checkingUpdate = false;
   bool _downloadingApk = false;
   bool _cancelRequested = false;
@@ -316,8 +325,28 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
       _availableRelease = null;
       _verifiedApkPath = null;
     });
+    final installedInfo = await _installer.getInstalledAppInfo();
+    final installedCert = (installedInfo != null &&
+            installedInfo.signingCertSha256.isNotEmpty)
+        ? installedInfo.signingCertSha256
+        : await _installer.getInstalledSigningCertSha256();
+    final effectiveCode =
+        (installedInfo != null && installedInfo.versionCode > 0)
+            ? installedInfo.versionCode
+            : _currentVersionCode;
     final res = await _updater.checkForUpdates(
-      currentVersionCode: _currentVersionCode,
+      currentVersionCode: effectiveCode,
+      deviceAndroidSdk:
+          (installedInfo != null && installedInfo.sdkInt > 0)
+              ? installedInfo.sdkInt
+              : null,
+      installedSigningCertSha256: installedCert,
+      installedAbi: installedInfo?.installedAbi,
+      supportedAbis: installedInfo?.supportedAbis ?? const <String>[],
+      installedPackageId:
+          (installedInfo != null && installedInfo.packageId.isNotEmpty)
+              ? installedInfo.packageId
+              : null,
     );
     if (!mounted) return;
     setState(() {
@@ -327,9 +356,13 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
       } else if (res.updateAvailable && res.release != null) {
         _availableRelease = res.release;
         _updateMessage =
-            'Version ${res.release!.versionName} available (${(res.release!.sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB).';
+            'Version ${res.release!.versionName} (${res.release!.selectedAbi}) available (${(res.release!.sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB).';
       } else {
-        _updateMessage = 'You are up to date (v$_currentVersionName).';
+        final labelVer =
+            (installedInfo != null && installedInfo.versionName.isNotEmpty)
+                ? installedInfo.versionName
+                : _currentVersionName;
+        _updateMessage = 'You are up to date (v$labelVer).';
       }
     });
   }
@@ -345,8 +378,10 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
       _updateMessage = 'Downloading & verifying integrity…';
     });
     try {
+      final cacheDir = await _installer.getUpdateCacheDirectory();
       final file = await _updater.downloadAndVerifyApk(
         release: rel,
+        targetDir: cacheDir,
         onProgress: (p) {
           if (mounted) setState(() => _downloadProgress = p);
         },
@@ -356,7 +391,8 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
       setState(() {
         _downloadingApk = false;
         _verifiedApkPath = file.path;
-        _updateMessage = 'Ready to install v${rel.versionName} (SHA-256 verified).';
+        _updateMessage =
+            'Ready to install v${rel.versionName} (${rel.selectedAbi}, SHA-256 verified).';
       });
     } catch (e) {
       if (!mounted) return;
@@ -370,13 +406,14 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
 
   Future<void> _confirmAndInstallApk() async {
     final path = _verifiedApkPath;
-    if (path == null) return;
+    final release = _availableRelease;
+    if (path == null || release == null) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Install Verified Update?'),
         content: Text(
-          'Android will ask for your explicit confirmation before installing Dear Diary v${_availableRelease?.versionName ?? ''}.\n\nYour diary entries, encryption keys, media, and settings will be preserved.',
+          'Android will ask for your explicit confirmation before installing Dear Diary v${release.versionName} (${release.selectedAbi}).\n\nYour diary entries, encryption keys, media, and settings will be preserved.',
         ),
         actions: [
           TextButton(
@@ -390,9 +427,46 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
         ],
       ),
     );
-    if (confirmed == true) {
-      await OpenFilex.open(path);
-    }
+    if (confirmed != true || !mounted) return;
+    final outcome = await _installer.requestExplicitInstall(
+      verifiedApk: File(path),
+      metadata: release,
+    );
+    if (!mounted) return;
+    setState(() {
+      switch (outcome) {
+        case ApkInstallOutcome.launchedConfirmation:
+          _updateMessage = 'Android installer opened for your confirmation.';
+        case ApkInstallOutcome.permissionDenied:
+          _updateMessage =
+              'Enable "Install unknown apps" for Dear Diary in Android settings, then tap Ready to install again.';
+        case ApkInstallOutcome.signatureMismatch:
+          _verifiedApkPath = null;
+          _updateMessage =
+              'Install blocked: APK signing certificate does not match this installation.';
+        case ApkInstallOutcome.packageMismatch:
+          _verifiedApkPath = null;
+          _updateMessage =
+              'Install blocked: APK package ID does not match Dear Diary.';
+        case ApkInstallOutcome.downgradeBlocked:
+          _verifiedApkPath = null;
+          _updateMessage =
+              'Install blocked: APK versionCode is not newer than this installation.';
+        case ApkInstallOutcome.abiMismatch:
+          _verifiedApkPath = null;
+          _updateMessage =
+              'Install blocked: APK architecture is incompatible with this device.';
+        case ApkInstallOutcome.invalidApk:
+          _verifiedApkPath = null;
+          _updateMessage =
+              'Install blocked: downloaded APK file is invalid or corrupted.';
+        case ApkInstallOutcome.cancelled:
+          _updateMessage = 'Installation cancelled.';
+        case ApkInstallOutcome.unsupportedPlatform:
+          _updateMessage =
+              'APK verified at $path (install on an Android device).';
+      }
+    });
   }
 
   @override

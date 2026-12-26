@@ -7,8 +7,9 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterFragmentActivity() {
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
+    val messenger = flutterEngine.dartExecutor.binaryMessenger
     MethodChannel(
-      flutterEngine.dartExecutor.binaryMessenger,
+      messenger,
       "com.yourname.deardiary/app_logo"
     ).setMethodCallHandler { call, result ->
       if (call.method == "setAppIcon") {
@@ -18,5 +19,6 @@ class MainActivity : FlutterFragmentActivity() {
         result.notImplemented()
       }
     }
+    WebsiteUpdaterPlugin.register(this, messenger)
   }
 }

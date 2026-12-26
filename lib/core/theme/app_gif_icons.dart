@@ -192,7 +192,10 @@ class AnimatedGifIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final path = assetPath;
-    if (path == null || path.isEmpty || MediaQuery.disableAnimationsOf(context)) {
+    if (path == null ||
+        path.isEmpty ||
+        MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.valuesOf(context).enabled) {
       return Icon(fallbackIcon, size: size, color: fallbackColor);
     }
 

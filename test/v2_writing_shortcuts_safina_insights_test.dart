@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -21,7 +22,6 @@ import 'package:dear_diary/services/ai/core/ai_service.dart';
 import 'package:dear_diary/services/ai/providers/mock_provider.dart';
 
 import 'helpers/app_overrides.dart';
-import 'helpers/static_decorative_gif_bundle.dart';
 
 Future<void> _pumpFrames(WidgetTester tester, [int count = 5]) async {
   for (var i = 0; i < count; i++) {
@@ -33,6 +33,9 @@ Future<void> _cleanUnmount(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 50));
+  PaintingBinding.instance.imageCache.clear();
+  PaintingBinding.instance.imageCache.clearLiveImages();
+  await tester.pump();
 }
 
 void main() {
@@ -173,6 +176,15 @@ void main() {
     });
 
     testWidgets('Theme Mode is consolidated into Customizations (no duplicate Theme Mode in Settings)', (tester) async {
+      // Request platform reduced-motion before mounting screens containing
+      // decorative AnimatedGifIcons so GIF decoders never schedule orphaned
+      // MultiFrameImageStreamCompleter callbacks across subsequent tests.
+      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+
       final env = AppTestOverrides();
       addTearDown(env.dispose);
 
@@ -204,6 +216,7 @@ void main() {
       expect(find.byKey(const Key('consolidated_theme_mode_tile')), findsOneWidget);
 
       await _cleanUnmount(tester);
+      expect(SchedulerBinding.instance.transientCallbackCount, 0);
     });
   });
 
@@ -241,13 +254,6 @@ void main() {
     });
 
     testWidgets('Safina empty landing renders exact 4 action cards and preserves unsent draft across rebuilds', (tester) async {
-      // Keep the navigation/draft regression independent of animated image
-      // scheduling by simulating the platform's reduced-motion setting.
-      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(
-        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -262,7 +268,6 @@ void main() {
       await const CompanionProfile(memoryMode: SafinaMemoryMode.selectedDiaries)
           .saveToPrefs();
 
-      final staticAssets = StaticDecorativeGifBundle();
       final chatOverrides = [
         ...env.overrides,
         primaryAIProviderProvider.overrideWith((ref) async => MockProvider()),
@@ -275,18 +280,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: chatOverrides,
-          child: MaterialApp(
-            home: MediaQuery(
-              data: const MediaQueryData(
-                size: Size(412, 915),
-                disableAnimations: true,
-              ),
-              child: DefaultAssetBundle(
-                bundle: staticAssets,
-                child: const ChatScreen(),
-              ),
-            ),
-          ),
+          child: const MaterialApp(home: ChatScreen()),
         ),
       );
       await _pumpFrames(tester, 8);
@@ -308,18 +302,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: chatOverrides,
-          child: MaterialApp(
-            home: MediaQuery(
-              data: const MediaQueryData(
-                size: Size(412, 915),
-                disableAnimations: true,
-              ),
-              child: DefaultAssetBundle(
-                bundle: staticAssets,
-                child: const ChatScreen(),
-              ),
-            ),
-          ),
+          child: const MaterialApp(home: ChatScreen()),
         ),
       );
       await _pumpFrames(tester, 8);
@@ -328,6 +311,7 @@ void main() {
       expect(field.controller?.text, 'Keep this unsent draft safe');
 
       await _cleanUnmount(tester);
+      expect(SchedulerBinding.instance.transientCallbackCount, 0);
     });
 
     testWidgets('SanctuaryInsightsOverview renders period pills, Mood Flow, summary cards, and highlights across themes', (tester) async {
