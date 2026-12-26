@@ -196,7 +196,13 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: env.overrides,
-          child: const MaterialApp(home: MoreScreen()),
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+            home: const MoreScreen(),
+          ),
         ),
       );
       await tester.pump(const Duration(milliseconds: 80));
@@ -236,7 +242,13 @@ void main() {
               ...env.overrides,
               aiServiceProvider.overrideWith((ref) => pendingAi.future),
             ],
-            child: const MaterialApp(home: ChatScreen()),
+            child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+            home: const ChatScreen(),
+          ),
           ),
         );
         // Single frame — must ALREADY show Safina landing & composer, ZERO blocking spinner!
