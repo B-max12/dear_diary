@@ -266,12 +266,14 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: chatOverrides,
-          child: MaterialApp(
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(disableAnimations: true),
-              child: child!,
+          child: const MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(
+                size: Size(412, 915),
+                disableAnimations: true,
+              ),
+              child: ChatScreen(),
             ),
-            home: const ChatScreen(),
           ),
         ),
       );
@@ -294,12 +296,14 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: chatOverrides,
-          child: MaterialApp(
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(disableAnimations: true),
-              child: child!,
+          child: const MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(
+                size: Size(412, 915),
+                disableAnimations: true,
+              ),
+              child: ChatScreen(),
             ),
-            home: const ChatScreen(),
           ),
         ),
       );
