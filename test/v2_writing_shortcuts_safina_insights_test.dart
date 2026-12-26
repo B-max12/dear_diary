@@ -240,6 +240,13 @@ void main() {
     });
 
     testWidgets('Safina empty landing renders exact 4 action cards and preserves unsent draft across rebuilds', (tester) async {
+      // Keep the navigation/draft regression independent of animated image
+      // scheduling by simulating the platform's reduced-motion setting.
+      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
