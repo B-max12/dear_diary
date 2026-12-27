@@ -1,8 +1,8 @@
 /// App-wide constants.
 abstract final class AppConstants {
   static const String appName = 'Dear Diary';
-  static const String appVersionName = '7.0.2';
-  static const int appVersionCode = 18;
+  static const String appVersionName = '8.0.0';
+  static const int appVersionCode = 19;
 
   /// Layout breakpoints (logical pixels).
   /// >= [desktopBreakpoint] -> full sidebar layout

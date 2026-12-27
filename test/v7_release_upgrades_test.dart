@@ -312,12 +312,12 @@ void main() {
     );
   });
 
-  group('v7.0.2 — Version Parity', () {
-    test('pubspec.yaml and AppConstants match v7.0.2+18', () {
+  group('v8.0.0 — Version Parity', () {
+    test('pubspec.yaml and AppConstants match v8.0.0+19', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 7.0.2+18'));
-      expect(AppConstants.appVersionName, '7.0.2');
-      expect(AppConstants.appVersionCode, 18);
+      expect(pubspec, contains('version: 8.0.0+19'));
+      expect(AppConstants.appVersionName, '8.0.0');
+      expect(AppConstants.appVersionCode, 19);
     });
   });
 }

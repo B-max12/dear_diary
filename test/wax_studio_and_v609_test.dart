@@ -40,7 +40,7 @@ void main() {
       );
     });
 
-    test('pubspec.yaml and AppConstants version match cleanly (7.0.2+18)', () {
+    test('pubspec.yaml and AppConstants version match cleanly (8.0.0+19)', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
       expect(
         pubspec,
@@ -48,8 +48,8 @@ void main() {
           'version: ${AppConstants.appVersionName}+${AppConstants.appVersionCode}',
         ),
       );
-      expect(AppConstants.appVersionName, '7.0.2');
-      expect(AppConstants.appVersionCode, 18);
+      expect(AppConstants.appVersionName, '8.0.0');
+      expect(AppConstants.appVersionCode, 19);
     });
 
     test('Dark-mode accessible ink delivers >= 4.5:1 contrast on dark paper without mutating settings', () {

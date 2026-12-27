@@ -8,7 +8,7 @@
 
 <p>
   <a href="https://github.com/B-max12/dear_diary/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v7.0.2-7B4B2A?style=for-the-badge&logo=github&logoColor=F5ECD7" alt="Latest Release v7.0.2" />
+    <img src="https://img.shields.io/badge/Release-v8.0.0-7B4B2A?style=for-the-badge&logo=github&logoColor=F5ECD7" alt="Latest Release v8.0.0" />
   </a>
   <a href="https://github.com/B-max12/dear_diary/actions/workflows/ci.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/B-max12/dear_diary/ci.yml?branch=main&label=CI&style=for-the-badge&logo=githubactions&logoColor=white" alt="CI Status" />
@@ -117,14 +117,14 @@ Official signed builds are published on **[GitHub Releases](https://github.com/B
 | Platform | Available Artifacts | Notes |
 | :--- | :--- | :--- |
 | **🤖 Android** | `universal.apk`, `arm64-v8a.apk`, `armeabi-v7a.apk`, `x86_64.apk`, `.aab` | Signed with production release key; minimum **Android 8.0 (API 26)** |
-| **🐧 Linux** | `dear-diary-v7.0.2-linux-x86_64.tar.gz` | Portable GTK3 release bundle (`x86_64`) |
-| **🪟 Windows** | `dear-diary-v7.0.2-windows-x86_64-portable.zip` | Portable Windows desktop build (`x86_64`) |
-| **🍎 macOS** | `dear-diary-v7.0.2-macos-arm64.dmg` & `.zip` | Apple Silicon (`arm64`) release bundle |
-| **📱 iOS** | `dear-diary-v7.0.2-ios-unsigned.ipa` | Unsigned archive for local/Xcode signing |
+| **🐧 Linux** | `dear-diary-v8.0.0-linux-x86_64.tar.gz` | Portable GTK3 release bundle (`x86_64`) |
+| **🪟 Windows** | `dear-diary-v8.0.0-windows-x86_64-portable.zip` | Portable Windows desktop build (`x86_64`) |
+| **🍎 macOS** | `dear-diary-v8.0.0-macos-arm64.dmg` & `.zip` | Apple Silicon (`arm64`) release bundle |
+| **📱 iOS** | `dear-diary-v8.0.0-ios-unsigned.ipa` | Unsigned archive for local/Xcode signing |
 
-### 🛡️ **Verified Android In-App Updater (`v7.0.1+`)**
+### 🛡️ **Verified Android In-App Updater (`v8.0.0`)**
 - **Native Architecture & Version Detection:** Reads your actual installed `versionCode`, signing certificate SHA-256, and APK ABI (`universal`, `arm64-v8a`, `armeabi-v7a`, or `x86_64`) directly from Android `PackageManager`.
-- **Safe In-Place Upgrades Only:** Selects a strictly newer, ABI-compatible APK (preventing split-ABI downgrades), streams downloads to disk with **constant-memory SHA-256 verification** across trusted HTTPS redirects, and hands off via a scoped `FileProvider` to Android's **explicit installer confirmation**.
+- **Safe In-Place Upgrades Across Android 8–15 & OEM ROMs:** Selects a strictly newer, ABI-compatible APK (preventing split-ABI downgrades), streams downloads to disk with **constant-memory SHA-256 verification** across trusted HTTPS redirects, persists verified downloads across Android 11+ permission restarts, and launches Android's **explicit system PackageInstaller** via a dedicated `UpdaterFileProvider`.
 - **Zero Data Risk:** Never installs silently, never forces uninstall, and never clears diary data. Store (`play`) builds remain cleanly isolated from the website update channel.
 
 ---
