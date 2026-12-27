@@ -142,57 +142,117 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                             horizontal: 14,
                             vertical: 8,
                           ),
-                          child: Row(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
-                                Icons.system_update_alt_rounded,
-                                size: 18,
-                                color: theme.colorScheme.onPrimaryContainer,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      'Dear Diary v${updateState.availableRelease!.versionName} available',
-                                      style: theme.textTheme.labelLarge?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                        color: theme.colorScheme.onPrimaryContainer,
-                                      ),
-                                    ),
-                                    if (updateState
-                                        .availableRelease!.changelog.isNotEmpty)
-                                      Text(
-                                        updateState.availableRelease!.changelog,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.bodySmall?.copyWith(
-                                          color: theme.colorScheme.onPrimaryContainer,
+                              Row(
+                                children: [
+                                  Icon(
+                                    updateState.verifiedApkPath != null
+                                        ? Icons.verified_rounded
+                                        : Icons.system_update_alt_rounded,
+                                    size: 18,
+                                    color: theme.colorScheme.onPrimaryContainer,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          updateState.verifiedApkPath != null
+                                              ? 'Dear Diary v${updateState.availableRelease!.versionName} ready to install'
+                                              : 'Dear Diary v${updateState.availableRelease!.versionName} available',
+                                          style: theme.textTheme.labelLarge?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: theme.colorScheme.onPrimaryContainer,
+                                          ),
                                         ),
+                                        if (updateState.errorMessage != null)
+                                          Text(
+                                            updateState.errorMessage!,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.bodySmall?.copyWith(
+                                              color: theme.colorScheme.error,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          )
+                                        else if (updateState.statusMessage != null)
+                                          Text(
+                                            updateState.statusMessage!,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.bodySmall?.copyWith(
+                                              color: theme.colorScheme.onPrimaryContainer,
+                                            ),
+                                          )
+                                        else if (updateState
+                                            .availableRelease!.changelog.isNotEmpty)
+                                          Text(
+                                            updateState.availableRelease!.changelog,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.bodySmall?.copyWith(
+                                              color: theme.colorScheme.onPrimaryContainer,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  TextButton(
+                                    key: const Key('website_update_later_btn'),
+                                    onPressed: () =>
+                                        updateNotifier.dismissCurrentNotice(),
+                                    child: const Text('Later'),
+                                  ),
+                                  if (updateState.verifiedApkPath != null)
+                                    FilledButton.icon(
+                                      key: const Key('website_update_install_btn'),
+                                      onPressed: updateState.isInstalling
+                                          ? null
+                                          : () => updateNotifier
+                                              .launchVerifiedInstall(),
+                                      icon: updateState.isInstalling
+                                          ? const SizedBox(
+                                              width: 14,
+                                              height: 14,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                              ),
+                                            )
+                                          : const Icon(
+                                              Icons.install_mobile_rounded,
+                                              size: 16,
+                                            ),
+                                      label: Text(
+                                        updateState.isInstalling
+                                            ? 'Opening…'
+                                            : 'Install',
                                       ),
-                                  ],
+                                    )
+                                  else if (updateState.isDownloading)
+                                    OutlinedButton(
+                                      key: const Key('website_update_cancel_btn'),
+                                      onPressed: updateNotifier.cancelDownload,
+                                      child: const Text('Cancel'),
+                                    )
+                                  else
+                                    FilledButton(
+                                      key: const Key('website_update_download_btn'),
+                                      onPressed: () => updateNotifier
+                                          .downloadAvailableRelease(),
+                                      child: const Text('Download'),
+                                    ),
+                                ],
+                              ),
+                              if (updateState.isDownloading) ...[
+                                const SizedBox(height: 6),
+                                LinearProgressIndicator(
+                                  value: updateState.downloadProgress,
                                 ),
-                              ),
-                              TextButton(
-                                key: const Key('website_update_later_btn'),
-                                onPressed: () =>
-                                    updateNotifier.dismissCurrentNotice(),
-                                child: const Text('Later'),
-                              ),
-                              FilledButton(
-                                key: const Key('website_update_download_btn'),
-                                onPressed: updateState.isDownloading
-                                    ? null
-                                    : () => updateNotifier
-                                        .downloadAvailableRelease(),
-                                child: Text(
-                                  updateState.isDownloading
-                                      ? 'Downloading…'
-                                      : 'Download',
-                                ),
-                              ),
+                              ],
                             ],
                           ),
                         ),

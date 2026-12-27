@@ -62,6 +62,7 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
       widget.apkInstaller ?? const PlatformWebsiteApkInstaller();
   bool _checkingUpdate = false;
   bool _downloadingApk = false;
+  bool _installingApk = false;
   bool _cancelRequested = false;
   double? _downloadProgress;
   AppReleaseMetadata? _availableRelease;
@@ -428,18 +429,23 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    setState(() {
+      _installingApk = true;
+      _updateMessage = 'Verifying package & opening Android installer…';
+    });
     final outcome = await _installer.requestExplicitInstall(
       verifiedApk: File(path),
       metadata: release,
     );
     if (!mounted) return;
     setState(() {
+      _installingApk = false;
       switch (outcome) {
         case ApkInstallOutcome.launchedConfirmation:
           _updateMessage = 'Android installer opened for your confirmation.';
         case ApkInstallOutcome.permissionDenied:
           _updateMessage =
-              'Enable "Install unknown apps" for Dear Diary in Android settings, then tap Ready to install again.';
+              'Enable "Allow from this source" for Dear Diary in Android settings, then return and tap Ready to install again.';
         case ApkInstallOutcome.signatureMismatch:
           _verifiedApkPath = null;
           _updateMessage =
@@ -460,6 +466,11 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
           _verifiedApkPath = null;
           _updateMessage =
               'Install blocked: downloaded APK file is invalid or corrupted.';
+        case ApkInstallOutcome.launchFailed:
+          final detail = _installer.lastInstallError;
+          _updateMessage = (detail != null && detail.isNotEmpty)
+              ? 'Could not open Android installer: $detail'
+              : 'Could not open Android installer. Check "Install unknown apps" permission and try again.';
         case ApkInstallOutcome.cancelled:
           _updateMessage = 'Installation cancelled.';
         case ApkInstallOutcome.unsupportedPlatform:
@@ -678,9 +689,17 @@ class _CommunityScreenState extends ConsumerState<CommunityScreen> {
                           ),
                         if (_verifiedApkPath != null)
                           FilledButton.icon(
-                            onPressed: _confirmAndInstallApk,
-                            icon: const Icon(Icons.install_mobile_rounded, size: 18),
-                            label: const Text('Ready to install'),
+                            onPressed: _installingApk ? null : _confirmAndInstallApk,
+                            icon: _installingApk
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.install_mobile_rounded, size: 18),
+                            label: Text(
+                              _installingApk ? 'Opening installer…' : 'Ready to install',
+                            ),
                           ),
                       ],
                     ),

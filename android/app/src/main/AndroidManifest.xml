@@ -125,7 +125,7 @@
 
         <!-- Scoped FileProvider for verified website-channel APK updates only -->
         <provider
-            android:name="androidx.core.content.FileProvider"
+            android:name=".UpdaterFileProvider"
             android:authorities="${applicationId}.updater.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
@@ -157,6 +157,18 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/vnd.android.package-archive" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.INSTALL_PACKAGE" />
+            <data android:scheme="content" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.INSTALL_PACKAGE" />
+            <data android:mimeType="application/vnd.android.package-archive" />
         </intent>
     </queries>
 </manifest>

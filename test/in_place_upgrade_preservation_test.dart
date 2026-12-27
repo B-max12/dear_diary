@@ -49,6 +49,9 @@ class _UpgradedInstaller implements WebsiteApkInstaller {
   Future<Directory?> getUpdateCacheDirectory() async => null;
 
   @override
+  String? get lastInstallError => null;
+
+  @override
   Future<ApkInstallOutcome> requestExplicitInstall({
     required File verifiedApk,
     required AppReleaseMetadata metadata,

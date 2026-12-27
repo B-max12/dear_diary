@@ -678,10 +678,22 @@ class SettingsScreen extends ConsumerWidget {
                             ),
                           if (updateState.verifiedApkPath != null)
                             FilledButton.icon(
-                              icon: const Icon(Icons.verified_rounded, size: 18),
-                              label: const Text('Ready to install'),
-                              onPressed: () =>
-                                  updateNotifier.launchVerifiedInstall(),
+                              key: const Key('settings_ready_to_install_button'),
+                              icon: updateState.isInstalling
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.verified_rounded, size: 18),
+                              label: Text(
+                                updateState.isInstalling
+                                    ? 'Opening installer…'
+                                    : 'Ready to install',
+                              ),
+                              onPressed: updateState.isInstalling
+                                  ? null
+                                  : () => updateNotifier.launchVerifiedInstall(),
                             ),
                         ],
                       ),

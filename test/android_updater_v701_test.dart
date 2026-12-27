@@ -49,6 +49,9 @@ class _StubInstaller implements WebsiteApkInstaller {
   Future<Directory?> getUpdateCacheDirectory() async => cacheDir;
 
   @override
+  String? get lastInstallError => null;
+
+  @override
   Future<ApkInstallOutcome> requestExplicitInstall({
     required File verifiedApk,
     required AppReleaseMetadata metadata,
@@ -506,6 +509,99 @@ void main() {
       expect(outcome, ApkInstallOutcome.launchedConfirmation);
       expect(installer.installRequests.single.versionCode, 2017);
     });
+
+    test('verifiedApkPath persists across Android 11+ permission restart and launch_failed surfaces real detail', () async {
+      final tempDir = await Directory.systemTemp.createTemp('dd_restart_apk_');
+      addTearDown(() async {
+        if (await tempDir.exists()) await tempDir.delete(recursive: true);
+      });
+
+      final arm64Bytes = utf8.encode('SIGNED_ARM64_RESTART_PAYLOAD');
+      final arm64Sha = sha256.convert(arm64Bytes).toString();
+      final manifest = buildMultiAbiManifest(
+        shaArm64: arm64Sha,
+        sizeBytes: arm64Bytes.length,
+      );
+
+      final client = MockClient((req) async {
+        if (req.url.path.endsWith('release.json')) {
+          return http.Response(jsonEncode(manifest), 200);
+        }
+        return http.Response.bytes(arm64Bytes, 200);
+      });
+
+      final installer = _StubInstaller(
+        cacheDir: tempDir,
+        info: const InstalledAndroidAppInfo(
+          packageId: kExpectedAndroidPackageId,
+          versionName: '7.0.0',
+          versionCode: 2016,
+          signingCertSha256: _trustedCert,
+          installedAbi: 'arm64-v8a',
+          supportedAbis: ['arm64-v8a', 'armeabi-v7a'],
+          sdkInt: 35,
+        ),
+      );
+
+      ProviderContainer makeContainer() => ProviderContainer(
+            overrides: [
+              websiteUpdateProvider.overrideWith(
+                () => WebsiteUpdateCoordinator(
+                  updateService: AppUpdateService(
+                    client: client,
+                    expectedSigningSha256: _trustedCert,
+                  ),
+                  installer: installer,
+                  isNetworkAvailable: () async => true,
+                  channel: 'website',
+                  isDebugBuild: false,
+                  currentVersionCode: 16,
+                ),
+              ),
+            ],
+          );
+
+      // Process 1: check, download, hit permission_denied (Android restarts process after toggle)
+      final c1 = makeContainer();
+      final n1 = c1.read(websiteUpdateProvider.notifier);
+      await n1.hydrate();
+      await n1.checkManually();
+      final downloaded = await n1.downloadAvailableRelease();
+      expect(downloaded, isNotNull);
+      installer.nextOutcome = ApkInstallOutcome.permissionDenied;
+      expect(await n1.launchVerifiedInstall(), ApkInstallOutcome.permissionDenied);
+      c1.dispose();
+
+      // Process 2 (after Android 11+ restart): hydrate restores verifiedApkPath with ZERO re-download!
+      final c2 = makeContainer();
+      addTearDown(c2.dispose);
+      final n2 = c2.read(websiteUpdateProvider.notifier);
+      await n2.hydrate();
+      expect(c2.read(websiteUpdateProvider).verifiedApkPath, downloaded!.path);
+      expect(c2.read(websiteUpdateProvider).statusMessage, contains('Ready to install'));
+
+      // Native launch_failed must surface diagnostic error (never swallowed as unsupportedPlatform)
+      const updaterChannel =
+          MethodChannel('com.yourname.deardiary/website_updater');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(updaterChannel, (call) async {
+        if (call.method == 'launchApkInstaller') {
+          return 'launch_failed:ActivityNotFoundException: No PackageInstaller';
+        }
+        return null;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(updaterChannel, null);
+      });
+      const platformInstaller = PlatformWebsiteApkInstaller(isAndroidOverride: true);
+      final failOutcome = await platformInstaller.requestExplicitInstall(
+        verifiedApk: downloaded,
+        metadata: c2.read(websiteUpdateProvider).availableRelease!,
+      );
+      expect(failOutcome, ApkInstallOutcome.launchFailed);
+      expect(platformInstaller.lastInstallError, contains('ActivityNotFoundException'));
+    });
   });
 
   group('v7.0.1 — Production Signing & Safety Source Guardrails', () {
@@ -533,11 +629,18 @@ void main() {
       expect(kotlin, contains('getInstalledAppInfo'));
       expect(kotlin, contains('getInstalledSigningSha256'));
       expect(kotlin, contains('launchApkInstaller'));
+      expect(kotlin, contains('ACTION_INSTALL_PACKAGE'));
+      expect(kotlin, contains('ClipData.newRawUri'));
+      expect(kotlin, contains('grantUriPermission'));
+      expect(kotlin, contains('ioExecutor.execute'));
 
       final manifestXml =
           File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
       expect(manifestXml, contains('REQUEST_INSTALL_PACKAGES'));
+      expect(manifestXml, contains('.UpdaterFileProvider'));
       expect(manifestXml, contains('updater.fileprovider'));
+      expect(manifestXml, contains('application/vnd.android.package-archive'));
+      expect(manifestXml, contains('android.intent.action.INSTALL_PACKAGE'));
     });
   });
 }
