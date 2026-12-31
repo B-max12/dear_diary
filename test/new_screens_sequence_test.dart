@@ -40,7 +40,7 @@ void main() {
     );
   });
 
-  testWidgets('OnboardingFlowScreen renders Screen 1 -> Screen 2 -> Screen 3 -> Choose UI', (
+  testWidgets('OnboardingFlowScreen renders Screen 1 -> Screen 2 -> Screen 3 -> Gmail Backup -> Choose UI', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -76,11 +76,24 @@ void main() {
     expect(find.text('Bio'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, 'Awab');
-    await tester.ensureVisible(find.text('Continue to Choose UI'));
-    await tester.tap(find.text('Continue to Choose UI'));
+    await tester.ensureVisible(find.text('Continue to Backup Setup'));
+    await tester.tap(find.text('Continue to Backup Setup'));
     await tester.pumpAndSettle();
 
-    // Screen 4: Choose a UI
+    // Screen 4: Gmail / Google Drive Backup Setup (before Choose a UI)
+    expect(find.byKey(const Key('onboarding_gmail_backup_screen')), findsOneWidget);
+    expect(find.text('Backup Your Memories'), findsOneWidget);
+    expect(find.byKey(const Key('onboarding_connect_gmail_button')), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const Key('onboarding_backup_continue_button')),
+    );
+    await tester.tap(
+      find.byKey(const Key('onboarding_backup_continue_button')),
+    );
+    await tester.pumpAndSettle();
+
+    // Screen 5: Choose a UI
     expect(find.text('Choose a UI'), findsOneWidget);
     expect(find.text('Dear Diary Classic'), findsOneWidget);
     expect(find.text('READY NOW'), findsWidgets);
